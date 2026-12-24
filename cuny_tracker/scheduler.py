@@ -1,14 +1,33 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
+from time import monotonic
 
 from . import db
 from .emailer import send_open_notification
 from .models import CourseParams, ParamError, opened_up
-from .processor import ParseError, process
 from .scraper import ScrapeError, Scraper
 
 log = logging.getLogger("cuny_tracker.scheduler")
+
+
+@dataclass
+class PollHealth:
+    interval_minutes: int
+    last_completed: float | None = None
+    result: str = "starting"
+
+    def record(self, result: str) -> None:
+        self.last_completed = monotonic()
+        self.result = result
+
+    def status(self) -> str:
+        if self.last_completed is None:
+            return "starting"
+        if monotonic() - self.last_completed > 2 * self.interval_minutes * 60:
+            return "stale"
+        return self.result
 
 
 def _params_from_row(row: dict) -> CourseParams:
@@ -21,7 +40,7 @@ def _params_from_row(row: dict) -> CourseParams:
     )
 
 
-async def _process_course(conn, scraper: Scraper, base_url: str, course: dict) -> None:
+async def _process_course(conn, scraper: Scraper, base_url: str, course: dict) -> bool:
     course_id = course["id"]
     label = f"#{course['class_number']} @ {course['institution']}"
 
@@ -29,18 +48,13 @@ async def _process_course(conn, scraper: Scraper, base_url: str, course: dict) -
         params = _params_from_row(course)
     except ParamError as exc:
         log.error("Skipping course %s: bad stored params (%s).", label, exc)
-        return
+        return False
 
     try:
-        soup = await scraper.fetch(params)
-        details, availability = process(soup)
-    except (ScrapeError, ParseError) as exc:
+        details, availability = await scraper.lookup(params)
+    except ScrapeError as exc:
         log.warning("Could not refresh %s: %s", label, exc)
-        try:
-            await db.touch_course(conn, course_id)
-        except Exception:
-            pass
-        return
+        return False
 
     new_status = availability.status
 
@@ -48,7 +62,7 @@ async def _process_course(conn, scraper: Scraper, base_url: str, course: dict) -
         await db.update_course_cache(conn, course_id, details, availability)
     except Exception as exc:
         log.error("Failed to update cache for %s: %s", label, exc)
-        return
+        return False
 
     course_view = {**course}
     course_view.update(
@@ -66,8 +80,9 @@ async def _process_course(conn, scraper: Scraper, base_url: str, course: dict) -
         subscribers = await db.fetch_subscriptions_for_course(conn, course_id)
     except Exception as exc:
         log.error("Failed to load subscribers for %s: %s", label, exc)
-        return
+        return False
 
+    success = True
     for sub in subscribers:
         old_status = sub["last_status"]
         if opened_up(old_status, new_status):
@@ -75,28 +90,38 @@ async def _process_course(conn, scraper: Scraper, base_url: str, course: dict) -
             sent = await send_open_notification(course_view, sub["email"], unsubscribe_url)
             if sent:
                 await db.update_subscription(conn, sub["id"], new_status, notified=True)
-                log.info("Notified %s that %s opened.", sub["email"], label)
+                log.info("Sent opening alert for %s.", label)
             else:
-                # skip update to retry on next cycle
-                log.warning("Notification to %s for %s failed; will retry.", sub["email"], label)
+                success = False
+                log.warning("Opening alert failed for %s. Will retry.", label)
         elif old_status != new_status:
             await db.update_subscription(conn, sub["id"], new_status)
+    return success
 
 
-async def poll_once(scraper: Scraper, base_url: str) -> None:
+async def poll_once(scraper: Scraper, base_url: str, health: PollHealth) -> None:
+    failed = 0
     try:
         async with db.get_conn() as conn:
             courses = await db.fetch_pollable_courses(conn)
-            if not courses:
-                log.info("No tracked classes; nothing to poll.")
-                return
-            log.info("Polling %d tracked class(es).", len(courses))
             for course in courses:
                 try:
-                    await _process_course(conn, scraper, base_url, course)
-                except Exception as exc:
-                    log.exception("Unexpected error polling course id=%s: %s", course.get("id"), exc)
+                    if not await _process_course(conn, scraper, base_url, course):
+                        failed += 1
+                except Exception:
+                    failed += 1
+                    log.exception("Unexpected error polling course id=%s", course.get("id"))
     except db.DBNotConfigured:
-        log.warning("DATABASE_URL not set; poll skipped.")
-    except Exception as exc:
-        log.exception("Poll cycle failed: %s", exc)
+        health.record("unconfigured")
+        log.warning("DATABASE_URL not set. Poll skipped.")
+        return
+    except Exception:
+        health.record("failed")
+        log.exception("Poll cycle failed.")
+        return
+
+    result = "ok"
+    if failed:
+        result = "failed" if failed * 2 >= len(courses) else "degraded"
+    health.record(result)
+    log.info("Poll complete: %d classes, %d failed.", len(courses), failed)

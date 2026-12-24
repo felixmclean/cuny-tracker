@@ -258,10 +258,6 @@ async def update_course_cache(
     )
 
 
-async def touch_course(conn: psycopg.AsyncConnection, course_id: int) -> None:
-    await conn.execute("UPDATE courses SET last_checked = now() WHERE id = %s", (course_id,))
-
-
 async def update_subscription(
     conn: psycopg.AsyncConnection, sub_id: int, status: str, notified: bool = False
 ) -> None:

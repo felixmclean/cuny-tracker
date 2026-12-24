@@ -25,8 +25,7 @@ from .models import (
     CourseParams,
     ParamError,
 )
-from .processor import ParseError, process
-from .scheduler import poll_once
+from .scheduler import PollHealth, poll_once
 from .scraper import ScrapeError, Scraper
 
 log = logging.getLogger("cuny_tracker")
@@ -36,8 +35,7 @@ templates = Jinja2Templates(directory=str(_BASE_DIR / "templates"))
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
-_NOT_FOUND = "No class found."
-_UNREACHABLE = "Couldn't reach CUNY Global Search. Try again in a moment."
+_UNREACHABLE = "Could not verify this class with CUNY. Check the class details or try again later."
 
 # Hand-maintained. Bump these when the term you want pre-selected rolls over.
 DEFAULT_TERM = "Spring Term"
@@ -67,6 +65,7 @@ async def lifespan(app: FastAPI):
     else:
         log.warning("DATABASE_URL not set — subscriptions are disabled until it is.")
 
+    app.state.health = PollHealth(settings.poll_interval_minutes)
     scheduler = AsyncIOScheduler(timezone="UTC")
     scheduler.add_listener(
         lambda e: log.error("Scheduled job error: %s", e.exception), EVENT_JOB_ERROR
@@ -75,7 +74,7 @@ async def lifespan(app: FastAPI):
         poll_once,
         trigger="interval",
         minutes=settings.poll_interval_minutes,
-        args=[app.state.scraper, settings.base_url],
+        args=[app.state.scraper, settings.base_url, app.state.health],
         id="poll",
         max_instances=1,
         coalesce=True,
@@ -115,11 +114,6 @@ def _status_dict(params: CourseParams, details: CourseDetails, avail: CourseAvai
         "room": details.room,
         "status": avail.status,
     }
-
-
-async def _live_lookup(scraper: Scraper, params: CourseParams) -> tuple[CourseDetails, CourseAvailabilities]:
-    soup = await scraper.fetch(params)
-    return process(soup)
 
 
 class SubscribeRequest(BaseModel):
@@ -164,8 +158,13 @@ async def index(request: Request):
 
 
 @app.get("/health")
-async def health():
-    return {"status": "ok"}
+async def health(request: Request):
+    state = request.app.state.health.status()
+    return JSONResponse(
+        {"status": state},
+        status_code=200 if state in ("ok", "degraded") else 503,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/status")
@@ -184,17 +183,12 @@ async def status(
 
     scraper: Scraper = request.app.state.scraper
     try:
-        details, avail = await _live_lookup(scraper, params)
-    except ParseError:
-        return {"ok": True, "found": False, "error": _NOT_FOUND}
+        details, avail = await scraper.lookup(params)
     except ScrapeError as exc:
         log.warning("Status lookup scrape failed: %s", exc)
         return JSONResponse(
             {"ok": False, "found": False, "error": _UNREACHABLE}, status_code=502
         )
-
-    if details.course_number != params.class_number:
-        return {"ok": True, "found": False, "error": _NOT_FOUND}
 
     return {"ok": True, "found": True, **_status_dict(params, details, avail)}
 
@@ -223,14 +217,9 @@ async def subscribe(request: Request, payload: SubscribeRequest):
 
     scraper: Scraper = request.app.state.scraper
     try:
-        details, avail = await _live_lookup(scraper, params)
-    except ParseError:
-        return JSONResponse({"ok": False, "error": _NOT_FOUND}, status_code=404)
+        details, avail = await scraper.lookup(params)
     except ScrapeError:
         return JSONResponse({"ok": False, "error": _UNREACHABLE}, status_code=502)
-
-    if details.course_number != params.class_number:
-        return JSONResponse({"ok": False, "error": _NOT_FOUND}, status_code=404)
 
     token = secrets.token_urlsafe(32)
     try:

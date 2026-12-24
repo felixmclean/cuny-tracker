@@ -1,0 +1,99 @@
+import asyncio
+from contextlib import asynccontextmanager
+from pathlib import Path
+from unittest.mock import AsyncMock
+
+import httpx
+import pytest
+
+from cuny_tracker import db, main, scheduler
+from cuny_tracker.models import CourseParams
+from cuny_tracker.scraper import Scraper
+
+DETAIL = (Path(__file__).parent / "fixtures/mth3020_detail.html").read_text()
+COURSE = dict(class_number="39314", term="Fall Term", year=2026,
+              institution="Baruch College", session="Regular Academic Session")
+
+
+def session(html, status=200):
+    return httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(status, text=html)
+    ))
+
+
+@pytest.mark.parametrize("failure", ["<form>Search</form>", DETAIL.replace("39314", "12345"), 503])
+def test_bad_response_retries_with_fresh_session(failure):
+    async def run():
+        scraper = Scraper()
+        async with session(str(failure), 503 if failure == 503 else 200) as bad, session(DETAIL) as good:
+            scraper._bootstrap = AsyncMock(side_effect=[bad, good])
+            details, _ = await scraper.lookup(CourseParams(**COURSE))
+            assert details.course_number == "39314"
+            assert scraper._bootstrap.await_count == 2
+
+    asyncio.run(run())
+
+
+def test_failed_poll_does_not_refresh_cache_or_report_healthy(monkeypatch):
+    @asynccontextmanager
+    async def connection():
+        yield object()
+
+    async def run():
+        health = scheduler.PollHealth(15)
+        scraper = Scraper()
+        monkeypatch.setattr(main.app.state, "health", health, raising=False)
+        monkeypatch.setattr(main.app.state, "scraper", scraper, raising=False)
+        monkeypatch.setattr(db, "get_conn", connection)
+        monkeypatch.setattr(db, "fetch_pollable_courses", AsyncMock(return_value=[dict(COURSE, id=1)]))
+        monkeypatch.setattr(db, "update_course_cache", AsyncMock())
+        monkeypatch.setattr(db, "fetch_subscriptions_for_course", AsyncMock(return_value=[]))
+        transport = httpx.ASGITransport(app=main.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as api:
+            assert (await api.get("/health")).status_code == 503
+            async with session("session expired") as old, session("site down") as bad:
+                scraper._bootstrap = AsyncMock(side_effect=[old, bad])
+                await scheduler.poll_once(scraper, "http://test", health)
+                assert (await api.get("/health")).status_code == 503
+                response = await api.get("/status", params=COURSE)
+                assert response.status_code == 502
+                assert not response.json()["found"]
+                assert scraper._bootstrap.await_count == 2
+                db.update_course_cache.assert_not_awaited()
+
+            async with session(DETAIL) as working:
+                scraper._client = working
+                await scheduler.poll_once(scraper, "http://test", health)
+                db.update_course_cache.assert_awaited_once()
+                assert (await api.get("/health")).status_code == 200
+                health.last_completed -= 1801
+                assert (await api.get("/health")).status_code == 503
+                db.fetch_pollable_courses.return_value = []
+                await scheduler.poll_once(scraper, "http://test", health)
+                assert health.status() == "ok"
+                db.fetch_pollable_courses.side_effect = RuntimeError("database unavailable")
+                await scheduler.poll_once(scraper, "http://test", health)
+                assert health.status() == "failed"
+
+    asyncio.run(run())
+
+
+def test_only_successful_opening_email_advances_subscription(monkeypatch):
+    async def run():
+        scraper = Scraper()
+        async with session(DETAIL) as working:
+            scraper._client = working
+            subscribers = [
+                dict(id=i, email="test@example.org", unsubscribe_token="test", last_status=state)
+                for i, state in enumerate(["Open", None, "Closed", "Wait List"])
+            ]
+            monkeypatch.setattr(db, "update_course_cache", AsyncMock())
+            monkeypatch.setattr(db, "fetch_subscriptions_for_course", AsyncMock(return_value=subscribers))
+            monkeypatch.setattr(db, "update_subscription", AsyncMock())
+            monkeypatch.setattr(scheduler, "send_open_notification", AsyncMock(side_effect=[False, True]))
+            assert not await scheduler._process_course(None, scraper, "http://test", dict(COURSE, id=1))
+            assert scheduler.send_open_notification.await_count == 2
+            calls = db.update_subscription.await_args_list
+            assert [(call.args[1], call.kwargs) for call in calls] == [(1, {}), (3, {"notified": True})]
+
+    asyncio.run(run())

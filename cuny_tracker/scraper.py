@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from time import monotonic
 
 import httpx
 from bs4 import BeautifulSoup
@@ -12,7 +13,14 @@ from .constants import (
     GLOBAL_SEARCH_URL,
     HEADERS,
 )
-from .models import CourseParams, get_current_term_and_year, get_global_search_term_value
+from .models import (
+    CourseAvailabilities,
+    CourseDetails,
+    CourseParams,
+    get_current_term_and_year,
+    get_global_search_term_value,
+)
+from .processor import ParseError, process
 
 log = logging.getLogger("cuny_tracker.scraper")
 
@@ -27,6 +35,7 @@ class Scraper:
         self._timeout = httpx.Timeout(timeout_seconds)
         self._client: httpx.AsyncClient | None = None
         self._lock = asyncio.Lock()
+        self._retry_after = 0.0
 
     async def _bootstrap(self) -> httpx.AsyncClient:
         year, term = get_current_term_and_year()
@@ -40,7 +49,8 @@ class Scraper:
         }
         client = httpx.AsyncClient(headers=HEADERS, timeout=self._timeout, follow_redirects=True)
         try:
-            await client.post(GLOBAL_SEARCH_URL, data=payload)
+            response = await client.post(GLOBAL_SEARCH_URL, data=payload)
+            response.raise_for_status()
         except Exception:
             await client.aclose()
             raise
@@ -62,26 +72,29 @@ class Scraper:
                 pass
             self._client = None
 
-    async def refresh(self) -> None:
-        async with self._lock:
-            await self._drop_client()
-            self._client = await self._bootstrap()
-
     async def close(self) -> None:
         async with self._lock:
             await self._drop_client()
 
-    async def fetch(self, params: CourseParams) -> BeautifulSoup:
-        encoded = params.encoded_params()
-        try:
-            client = await self._ensure_client()
-            resp = await client.get(GLOBAL_SEARCH_URL, params=encoded)
-            return BeautifulSoup(resp.text, "lxml")
-        except Exception as first_err:
-            log.warning("Scrape failed (%s); refreshing session and retrying.", first_err)
+    async def lookup(self, params: CourseParams) -> tuple[CourseDetails, CourseAvailabilities]:
+        retried = False
+        while True:
+            client = None
             try:
-                await self.refresh()
-                resp = await self._client.get(GLOBAL_SEARCH_URL, params=encoded)  # type: ignore[union-attr]
-                return BeautifulSoup(resp.text, "lxml")
-            except Exception as second_err:
-                raise ScrapeError(str(second_err)) from second_err
+                client = await self._ensure_client()
+                response = await client.get(GLOBAL_SEARCH_URL, params=params.encoded_params())
+                response.raise_for_status()
+                details, availability = process(BeautifulSoup(response.text, "lxml"))
+                # CUNY can return the previous class when a search misses.
+                if details.course_number != params.class_number:
+                    raise ParseError("Class number mismatch")
+                return details, availability
+            except (httpx.HTTPError, ParseError, RuntimeError) as exc:
+                async with self._lock:
+                    if retried or monotonic() < self._retry_after:
+                        raise ScrapeError("Could not verify class details") from exc
+                    retried = True
+                    if client is self._client:
+                        self._retry_after = monotonic() + 60
+                        await self._drop_client()
+                        log.warning("Retrying lookup with a fresh session (%s).", type(exc).__name__)
