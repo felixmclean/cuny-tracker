@@ -14,4 +14,3 @@ venv/
 .ruff_cache/
 *.md
 !README.md
-.DS_Store
