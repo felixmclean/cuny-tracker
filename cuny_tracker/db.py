@@ -57,6 +57,28 @@ CREATE TABLE IF NOT EXISTS subscriptions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_subscriptions_course ON subscriptions(course_id);
+
+CREATE TABLE IF NOT EXISTS tracking_totals (
+    singleton             BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+    email_salt            UUID NOT NULL DEFAULT gen_random_uuid(),
+    subscriptions_created BIGINT NOT NULL,
+    opening_emails_sent   BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tracking_users (
+    fingerprint BYTEA PRIMARY KEY
+);
+CREATE TABLE IF NOT EXISTS tracked_classes (
+    class_number TEXT NOT NULL,
+    institution  TEXT NOT NULL,
+    term_code    TEXT NOT NULL,
+    session      TEXT NOT NULL,
+    PRIMARY KEY (class_number, institution, term_code, session)
+);
+CREATE OR REPLACE VIEW tracker_stats AS
+SELECT (SELECT count(*) FROM tracking_users) AS unique_emails,
+       (SELECT count(*) FROM tracked_classes) AS distinct_classes,
+       subscriptions_created, opening_emails_sent
+FROM tracking_totals;
 """
 
 
@@ -78,9 +100,41 @@ async def get_conn() -> AsyncIterator[psycopg.AsyncConnection]:
         await conn.close()
 
 
+async def _record_identities(conn: psycopg.AsyncConnection, subscription_id: int | None) -> None:
+    await conn.execute(
+        """
+        INSERT INTO tracking_users
+        SELECT sha256(uuid_send(email_salt) || convert_to(lower(trim(s.email)), 'UTF8'))
+        FROM subscriptions s CROSS JOIN tracking_totals
+        WHERE s.id = coalesce(%s, s.id)
+        ON CONFLICT DO NOTHING
+        """,
+        (subscription_id,),
+    )
+    await conn.execute(
+        """
+        INSERT INTO tracked_classes
+        SELECT c.class_number, c.institution, c.term_code, c.session
+        FROM courses c JOIN subscriptions s ON s.course_id = c.id
+        WHERE s.id = coalesce(%s, s.id)
+        ON CONFLICT DO NOTHING
+        """,
+        (subscription_id,),
+    )
+
+
 async def init_db() -> None:
-    async with get_conn() as conn:
+    async with get_conn() as conn, conn.transaction():
         await conn.execute(SCHEMA)
+        seeded = await conn.execute(
+            """
+            INSERT INTO tracking_totals (subscriptions_created, opening_emails_sent)
+            SELECT count(*), count(notified_at) FROM subscriptions
+            ON CONFLICT DO NOTHING
+            """
+        )
+        if seeded.rowcount:
+            await _record_identities(conn, None)
     log.info("Database schema ready.")
 
 
@@ -151,7 +205,11 @@ async def create_subscription(
             (course_id, email, token, baseline_status),
         )
     ).fetchone()
-    return row is not None
+    if row is None:
+        return False
+    await _record_identities(conn, row["id"])
+    await conn.execute("UPDATE tracking_totals SET subscriptions_created = subscriptions_created + 1")
+    return True
 
 
 async def fetch_pollable_courses(conn: psycopg.AsyncConnection) -> list[dict[str, Any]]:
@@ -207,11 +265,14 @@ async def touch_course(conn: psycopg.AsyncConnection, course_id: int) -> None:
 async def update_subscription(
     conn: psycopg.AsyncConnection, sub_id: int, status: str, notified: bool = False
 ) -> None:
-    await conn.execute(
-        "UPDATE subscriptions SET last_status = %s, "
-        "notified_at = CASE WHEN %s THEN now() ELSE notified_at END WHERE id = %s",
-        (status, notified, sub_id),
-    )
+    async with conn.transaction():
+        await conn.execute(
+            "UPDATE subscriptions SET last_status = %s, "
+            "notified_at = CASE WHEN %s THEN now() ELSE notified_at END WHERE id = %s",
+            (status, notified, sub_id),
+        )
+        if notified:
+            await conn.execute("UPDATE tracking_totals SET opening_emails_sent = opening_emails_sent + 1")
 
 
 async def delete_subscription_by_token(conn: psycopg.AsyncConnection, token: str) -> dict | None:

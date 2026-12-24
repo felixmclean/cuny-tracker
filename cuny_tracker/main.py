@@ -228,7 +228,7 @@ async def subscribe(request: Request, payload: SubscribeRequest):
 
     token = secrets.token_urlsafe(32)
     try:
-        async with db.get_conn() as conn:
+        async with db.get_conn() as conn, conn.transaction():
             course_id = await db.ensure_course(conn, params, details, avail)
             created = await db.create_subscription(
                 conn, course_id, payload.email, token, avail.status
