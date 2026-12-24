@@ -1,3 +1,5 @@
+"""CUNY endpoint and HTML parsing adapted from https://github.com/mkbhuiyan96/cuny-global-search-bot."""
+
 from __future__ import annotations
 
 import re
