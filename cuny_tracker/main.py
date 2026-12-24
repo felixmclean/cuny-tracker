@@ -40,8 +40,8 @@ _NOT_FOUND = "No class found."
 _UNREACHABLE = "Couldn't reach CUNY Global Search. Try again in a moment."
 
 # Hand-maintained. Bump these when the term you want pre-selected rolls over.
-DEFAULT_TERM = "Fall Term"
-DEFAULT_YEAR = 2026
+DEFAULT_TERM = "Spring Term"
+DEFAULT_YEAR = 2027
 
 
 def _configure_logging(level: str) -> None:
@@ -214,6 +214,12 @@ async def subscribe(request: Request, payload: SubscribeRequest):
         )
     except ParamError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+    if (params.term, params.year) == ("Fall Term", 2026):
+        return JSONResponse(
+            {"ok": False, "error": "Fall 2026 has ended. Choose a different term."},
+            status_code=400,
+        )
 
     scraper: Scraper = request.app.state.scraper
     try:
