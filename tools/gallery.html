@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>CUNY Tracker Preview</title>
+<link rel="icon" href="data:image/x-icon;base64,{{ icon }}">
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: #182236; background: #e6eaf0;
+    height: 100vh; height: 100dvh; display: grid; grid-template-columns: 232px minmax(0,1fr);
+    grid-template-rows: auto minmax(0,1fr) }
+  aside, header { background: white; border-bottom: 1px solid #dce1e8 }
+  aside { grid-row: span 2; display: flex; flex-direction: column; border-right: 1px solid #dce1e8 }
+  .brand, header, .controls, .device { display: flex; align-items: center }
+  .brand { gap: 10px; padding: 16px; font-size: 15px; line-height: 1.3; letter-spacing: -.3px }
+  .brand img { width: 32px; height: 32px }
+  small { display: block; color: #606c81; font-size: 12px; letter-spacing: 0; font-weight: 400 }
+  nav { padding: 0 10px 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #c9d1dc transparent }
+  h2 { margin: 14px 10px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #63728a }
+  nav a { display: block; text-decoration: none; color: #35435a; padding: 6px 10px; border-radius: 6px; font-size: 13px }
+  nav a:hover, button:hover { background: #f1f4f8 }
+  nav a[aria-current] { color: #1259b4; background: #e9f2ff; font-weight: 600 }
+  aside footer { border-top: 1px solid #e4e8ef; padding: 12px 18px; color: #58667d; font-size: 12px }
+  header { min-height: 66px; padding: 10px 18px; gap: 16px; justify-content: space-between }
+  h1 { font-size: 16px; margin: 0; letter-spacing: -.3px }
+  .controls { gap: 10px }
+  button, select { cursor: pointer; font: inherit; color: #3e4a61; border-radius: 6px; background: white;
+    border: 1px solid #dce1e8; font-size: 13px; padding: 7px 10px }
+  button { display: inline-flex; align-items: center; gap: 6px }
+  .device { background: #eff2f7; padding: 3px; border-radius: 8px }
+  .device button { border: none; background: transparent }
+  .device [aria-pressed=true] { background: white; box-shadow: 0 1px 4px #17284324; color: #175db4 }
+  button svg { height: 16px; width: 16px; stroke: currentColor; stroke-width: 1.7; fill: none; stroke-linecap: round; stroke-linejoin: round }
+  :focus-visible { outline: 2px solid #1967d2; outline-offset: 2px }
+  main { min-height: 0; display: flex; justify-content: center }
+  iframe { background: white; border: 0; width: 100%; height: 100% }
+  iframe.phone { max-width: 390px; box-shadow: 0 0 0 1px #d0d6df, 0 8px 36px #27354b14 }
+  select, [hidden] { display: none }
+  @media(max-width:860px) {
+    body { grid-template-columns: minmax(0,1fr) }
+    aside, header .title { display: none }
+    header { padding: 10px; gap: 8px; min-height: auto; flex-wrap: wrap }
+    select { display: block; flex: 1; max-width: 100%; min-width: 190px }
+    .controls { margin-left: auto; gap: 6px }
+  }
+  @media(max-width:550px) {
+    select { flex-basis: 100% }
+    .controls { margin: 0; width: 100%; justify-content: space-between }
+    button { padding: 6px 8px }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">
+    <img src="data:image/x-icon;base64,{{ icon }}" alt="">
+    <strong>CUNY Tracker<small>Local preview</small></strong>
+  </div>
+  <nav aria-label="Preview scenarios">
+    {% for group, choices in groups.items() %}
+    <h2>{{ group }}</h2>
+    {% for key, name in choices.items() %}
+    <a href="#{{ key }}" data-group="{{ group }}">{{ name }}</a>
+    {% endfor %}
+    {% endfor %}
+  </nav>
+  <footer>Sample data only. No emails or subscription changes.</footer>
+</aside>
+<header>
+  <div class="title"><small></small><h1></h1></div>
+  <select aria-label="Local preview scenario">
+    {% for group, choices in groups.items() %}
+    <optgroup label="{{ group }}">
+      {% for key, name in choices.items() %}
+      <option value="{{ key }}">{{ group }} / {{ name }}</option>
+      {% endfor %}
+    </optgroup>
+    {% endfor %}
+  </select>
+  <div class="controls">
+    <button id="format" hidden>Plain text</button>
+    <div class="device" role="group" aria-label="Preview width">
+      <button aria-pressed="true">
+        <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>Full width
+      </button>
+      <button aria-pressed="false">
+        <svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 19h2"/></svg>Phone
+      </button>
+    </div>
+    <button id="reset" title="Reset this example">
+      <svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>Reset
+    </button>
+  </div>
+</header>
+<main><iframe title="Sample output"></iframe></main>
+
+<template id="email">
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; padding: 32px 12px; background: #f5f5f6; font: 16px/1.48 system-ui; color: #1a1a1a }
+    article { max-width: 650px; margin: auto; border: 1px solid #e2e2e2; border-radius: 9px; background: white }
+    header { padding: 22px 40px; border-bottom: 1px solid #e2e2e2; font-size: 14px }
+    h1 { font-size: 20px; line-height: 1.35; margin: 0 0 14px; font-weight: 600 }
+    small { color: #666; font-size: 13px }
+    section { padding: 30px 40px 18px; overflow-wrap: anywhere }
+    pre { white-space: pre-wrap; font-size: 14px; margin: 0 0 12px }
+    @media(max-width:540px) { header,section { padding: 20px } body { padding: 14px 8px } }
+  </style>
+  <article>
+    <header><h1></h1><strong>CUNY Tracker</strong><br><small>To student@example.org</small></header>
+    <section></section>
+  </article>
+</template>
+<script>
+  const home = {{ home|tojson }};
+  const app = {{ script|tojson }};
+  const sample = {{ sample|tojson }};
+  const pages = {{ pages|tojson }};
+  const frame = document.querySelector("iframe");
+  const picker = document.querySelector("select");
+  const format = document.querySelector("#format");
+  const links = [...document.querySelectorAll("nav a")];
+  let plain = false;
+
+  async function showForm(doc, key, group) {
+    const tracking = group === "Track" || key === "bad-email" || key === "missing-email";
+    const course = sample.result;
+    let saved = key === "already";
+    doc.defaultView.fetch = async path => {
+      const check = path.startsWith("/status?");
+      if (!check && path !== "/subscribe") throw Error("Unexpected preview request");
+      if (key === (check ? "checking" : "tracking")) return new Promise(() => {});
+      if (key === (check ? "offline" : "track-offline")) throw Error("Offline");
+      if (key === (check ? "lookup-error" : "track-error")) {
+        return {json: async () => ({error: sample.invalid})};
+      }
+      if (check) {
+        const status = {open: "Open", wait: "Wait List", unknown: ""}[key] ?? course.status;
+        const result = {...course, status, found: true};
+        if (key === "incomplete") Object.assign(result, {instructor: "", room: "TBA", days_and_times: ""});
+        return {json: async () => result};
+      }
+      const reply = sample.responses[saved ? "already" : key] || sample.responses.track;
+      saved = reply.ok;
+      return {json: async () => reply};
+    };
+
+    const script = doc.createElement("script");
+    script.textContent = app;
+    doc.body.append(script);
+    if (key === "home") return;
+    const fields = doc.getElementById("track-form").elements;
+    fields.class_number.value = key === "missing-number" ? "" : key === "bad-number" ? "ABC" : course.class_number;
+    if (key !== "missing-school" && key !== "institution-search" && key !== "no-matches") {
+      fields.institution.value = course.institution;
+      fields.institution.dispatchEvent(new Event("change"));
+    }
+    if (tracking && key !== "missing-email") {
+      fields.email.value = key === "bad-email" ? "student@" : "student@example.org";
+    }
+    const searches = {"institution-search": "city", "session-search": "win", "no-matches": "xyz"};
+    if (key in searches) {
+      const field = key === "session-search" ? fields.session : fields.institution;
+      const input = field.nextElementSibling;
+      input.value = searches[key];
+      input.dispatchEvent(new Event("input"));
+      input.scrollIntoView({block: "center"});
+      return;
+    }
+    if (key === "after-check") {
+      doc.getElementById("check-btn").click();
+      await new Promise(requestAnimationFrame);
+    }
+    doc.getElementById(tracking ? "subscribe-btn" : "check-btn").click();
+    requestAnimationFrame(() => {
+      const target = doc.querySelector("#message:not([hidden]), #result:not([hidden]), .btn[disabled][data-label]");
+      if (target && target.getBoundingClientRect().bottom > frame.clientHeight) {
+        target.scrollIntoView({block: "center"});
+      }
+    });
+  }
+
+  function showMail(doc, message) {
+    doc.querySelector("h1").textContent = message.subject;
+    const section = doc.querySelector("section");
+    if (plain) {
+      section.appendChild(doc.createElement("pre")).textContent = message.text;
+    } else {
+      section.innerHTML = message.html;
+      section.querySelector("a").onclick = event => {
+        event.preventDefault();
+        location.hash = "unsubscribe";
+      };
+    }
+  }
+
+  function show() {
+    const current = links.find(link => link.hash === location.hash) || links[0];
+    const key = current.hash.slice(1);
+    const group = current.dataset.group;
+    links.forEach(link => link.removeAttribute("aria-current"));
+    current.setAttribute("aria-current", "page");
+    current.scrollIntoView({block: "nearest"});
+    picker.value = key;
+    document.querySelector(".title small").textContent = group;
+    document.querySelector(".title h1").textContent = current.textContent;
+    const mail = sample.messages[key];
+    format.hidden = !mail;
+    format.textContent = plain ? "HTML" : "Plain text";
+    frame.title = group + " / " + current.textContent;
+    frame.onload = () => {
+      const doc = frame.contentDocument;
+      if (mail) showMail(doc, mail);
+      else if (!pages[key] && key !== "404") showForm(doc, key, group);
+    };
+    if (mail) frame.srcdoc = "<!doctype html>" + document.querySelector("#email").innerHTML;
+    else if (key === "404") frame.srcdoc = '<pre>{"detail":"Not Found"}</pre>';
+    else frame.srcdoc = pages[key] || home;
+  }
+
+  document.querySelectorAll(".device button").forEach((button, index, buttons) => {
+    button.onclick = () => {
+      buttons.forEach(item => item.setAttribute("aria-pressed", item === button));
+      frame.classList.toggle("phone", index === 1);
+      show();
+    };
+  });
+  document.querySelector("#reset").onclick = show;
+  format.onclick = () => { plain = !plain; show(); };
+  picker.onchange = () => { location.hash = picker.value; };
+  window.onhashchange = show;
+  show();
+</script>
+</body>
+</html>
