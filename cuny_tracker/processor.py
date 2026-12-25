@@ -36,6 +36,14 @@ def _data_label(soup: BeautifulSoup, label: str) -> str:
     return td.get_text(strip=True)
 
 
+def _detail_field(soup: BeautifulSoup, label: str) -> str:
+    td = soup.find("td", string=re.compile(rf"^\s*{re.escape(label)}\s*$"))
+    if not td:
+        return ""
+    next_td = td.find_next("td")
+    return next_td.get_text(strip=True) if next_td else ""
+
+
 _DAY_NAMES = {
     "Mo": "Monday", "Tu": "Tuesday", "We": "Wednesday", "Th": "Thursday",
     "Fr": "Friday", "Sa": "Saturday", "Su": "Sunday",
@@ -82,6 +90,9 @@ def process(soup: BeautifulSoup) -> tuple[CourseDetails, CourseAvailabilities]:
     room = _data_label(soup, "Room")
     instructor = _data_label(soup, "Instructor")
     meeting_dates = _data_label(soup, "Meeting Dates")
+    session = _detail_field(soup, "Session")
+    location = _detail_field(soup, "Location")
+    campus = _detail_field(soup, "Campus")
 
     availability_header = soup.find("b", string=re.compile("Class Availability"))
     if not availability_header:
@@ -103,6 +114,9 @@ def process(soup: BeautifulSoup) -> tuple[CourseDetails, CourseAvailabilities]:
         room=room,
         instructor=instructor,
         meeting_dates=meeting_dates,
+        session=session,
+        location=location,
+        campus=campus,
     )
     course_availabilities = CourseAvailabilities(
         status=status,

@@ -102,3 +102,36 @@ TERMS: list[str] = ["Spring Term", "Summer Term", "Fall Term"]
 SESSIONS: list[str] = ["Regular Academic Session"] + sorted(
     s for s in SESSION_BASE64 if s != "Regular Academic Session"
 )
+
+INSTITUTION_NAMES: dict[str, set[str]] = {
+    "Baruch College": {"Baruch College"},
+    "Borough of Manhattan CC": {"Borough of Manhattan CC"},
+    "Bronx CC": {"Bronx CC", "Bronx Community College"},
+    "Brooklyn College": {"Brooklyn College"},
+    "City College": {"City College"},
+    "College of Staten Island": {"College of Staten Island", "College of Staten Islnd"},
+    "Graduate Center": {"Graduate Center", "The Graduate Center"},
+    "Guttman CC": {"Guttman CC", "Guttman Community College"},
+    "Hostos CC": {"Hostos CC", "Hostos College", "Hostos Community College"},
+    "Hunter College": {"Hunter College"},
+    "John Jay College": {"John Jay College"},
+    "Kingsborough CC": {"Kingsborough CC", "Kingborough CC"},
+    "LaGuardia CC": {"LaGuardia CC", "LaGuardia Community College"},
+    "Lehman College": {"Lehman College"},
+    "Macaulay Honors College": {"Macaulay Honors College"},
+    "Medgar Evers College": {"Medgar Evers College"},
+    "NYC College of Technology": {"NYC College of Technology", "NYC College of Technlgy"},
+    "Queens College": {"Queens College"},
+    "Queensborough CC": {"Queensborough CC"},
+    "School of Journalism": {"School of Journalism", "Graduate School of Journalism"},
+    "School of Labor&Urban Studies": {"School of Labor&Urban Studies", "Sch. of Labor & Urban Studies"},
+    "School of Law": {"School of Law", "Law School", "CUNY Law School"},
+    "School of Medicine": {"School of Medicine", "CUNY School of Medicine"},
+    "School of Professional Studies": {"School of Professional Studies"},
+    "School of Public Health": {
+        "School of Public Health",
+        "CUNY School of Public Health",
+        "CUNY Schoool of Public Health",
+    },
+    "York College": {"York College"},
+}

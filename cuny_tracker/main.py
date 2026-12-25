@@ -35,7 +35,7 @@ templates = Jinja2Templates(directory=str(_BASE_DIR / "templates"))
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
-_UNREACHABLE = "Could not verify this class with CUNY. Check the class details or try again later."
+_UNREACHABLE = "Invalid class details"
 
 # Hand-maintained. Bump these when the term you want pre-selected rolls over.
 DEFAULT_TERM = "Spring Term"

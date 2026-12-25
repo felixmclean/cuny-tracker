@@ -8,7 +8,7 @@ import pytest
 
 from cuny_tracker import db, main, scheduler
 from cuny_tracker.models import CourseParams
-from cuny_tracker.scraper import Scraper
+from cuny_tracker.scraper import ScrapeError, Scraper
 
 DETAIL = (Path(__file__).parent / "fixtures/mth3020_detail.html").read_text()
 COURSE = dict(class_number="39314", term="Fall Term", year=2026,
@@ -95,5 +95,54 @@ def test_only_successful_opening_email_advances_subscription(monkeypatch):
             assert scheduler.send_open_notification.await_count == 2
             calls = db.update_subscription.await_args_list
             assert [(call.args[1], call.kwargs) for call in calls] == [(1, {}), (3, {"notified": True})]
+
+    asyncio.run(run())
+
+
+def test_lookup_rejects_mismatched_institution_and_session():
+    async def run():
+        scraper = Scraper()
+        async with session(DETAIL) as s1:
+            scraper._bootstrap = AsyncMock(return_value=s1)
+            with pytest.raises(ScrapeError):
+                await scraper.lookup(CourseParams(**{**COURSE, "institution": "Queens College"}))
+
+        scraper = Scraper()
+        async with session(DETAIL) as s1:
+            scraper._bootstrap = AsyncMock(return_value=s1)
+            with pytest.raises(ScrapeError):
+                await scraper.lookup(CourseParams(**{**COURSE, "session": "Winter"}))
+
+        grad_html = DETAIL.replace("Main - Baruch College", "Main - The Graduate Center")
+        scraper = Scraper()
+        async with session(grad_html) as s1, session(grad_html) as s2:
+            scraper._bootstrap = AsyncMock(side_effect=[s1, s2])
+            details, _ = await scraper.lookup(CourseParams(**{**COURSE, "institution": "Graduate Center"}))
+            assert details.course_number == "39314"
+            with pytest.raises(ScrapeError):
+                await scraper.lookup(CourseParams(**{**COURSE, "institution": "Baruch College"}))
+
+    asyncio.run(run())
+
+
+def test_same_class_number_refreshes_session_to_avoid_stale_cache():
+    async def run():
+        scraper = Scraper()
+        async with session(DETAIL) as first, session("<form>Search</form>") as second:
+            scraper._bootstrap = AsyncMock(side_effect=[first, second])
+            details, _ = await scraper.lookup(CourseParams(**COURSE))
+            assert details.course_number == "39314"
+            with pytest.raises(ScrapeError):
+                await scraper.lookup(CourseParams(**{**COURSE, "term": "Spring Term", "year": 2027}))
+            assert scraper._bootstrap.await_count == 2
+
+        scraper = Scraper()
+        async with session(DETAIL) as first, session("<form>Search</form>") as second:
+            scraper._bootstrap = AsyncMock(side_effect=[first, second])
+            with pytest.raises(ScrapeError):
+                await scraper.lookup(CourseParams(**{**COURSE, "institution": "Queens College"}))
+            with pytest.raises(ScrapeError):
+                await scraper.lookup(CourseParams(**{**COURSE, "term": "Spring Term", "year": 2027}))
+            assert scraper._bootstrap.await_count == 2
 
     asyncio.run(run())

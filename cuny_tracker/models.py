@@ -86,6 +86,9 @@ class CourseDetails:
     room: str
     instructor: str
     meeting_dates: str
+    session: str = ""
+    location: str = ""
+    campus: str = ""
 
 
 @dataclass
