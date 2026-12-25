@@ -64,6 +64,9 @@ def homepage(result: dict | None) -> str:
     )
     driver = f"""<script>
 document.getElementById("class_number").value = {json.dumps(result["class_number"])};
+var inst = document.getElementById("institution");
+inst.value = {json.dumps(result["institution"])};
+inst.dispatchEvent(new Event("change"));
 document.getElementById("check-btn").click();
 </script>"""
     return page.replace(script_tag, stub + script_tag + driver)

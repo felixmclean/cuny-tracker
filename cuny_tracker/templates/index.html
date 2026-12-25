@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CUNY Tracker</title>
-  <meta name="description" content="Track a closed CUNY class and get an email when a seat opens.">
-  <link rel="icon" href="/static/favicon.ico">
+  <title>cunytracker</title>
+  <meta name="description" content="Track a closed/waitlisted CUNY class and get an email when a seat opens">
+  <link rel="icon" href="/static/favicon.ico?v=3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/style.css">
@@ -14,7 +14,7 @@
   <main class="container">
     <header class="intro">
       <h1>cunytracker.com</h1>
-      <p>Track a closed CUNY class and get an email when a seat opens.</p>
+      <p>Track a closed/waitlisted CUNY class and get an email when a seat opens</p>
     </header>
 
     <section class="card">
@@ -25,12 +25,13 @@
             <input type="text" id="class_number" name="class_number"
                    inputmode="numeric" autocomplete="off"
                    placeholder="e.g. 39607" required>
-            <small class="hint">Find this on CUNYfirst or globalsearch.cuny.edu</small>
+            <small class="hint">Find on CUNYfirst or globalsearch.cuny.edu</small>
           </div>
 
           <div class="field">
             <label for="institution">Institution</label>
             <select id="institution" name="institution" required>
+              <option value="" selected disabled>Select an institution</option>
               {% for inst in institutions %}
               <option value="{{ inst }}">{{ inst }}</option>
               {% endfor %}
@@ -62,20 +63,17 @@
               <option value="{{ s }}">{{ s }}</option>
               {% endfor %}
             </select>
-            <small class="hint">Use 'Regular Academic Session' for most classes.
-              Other session options are for shorter winter and summer classes.</small>
           </div>
 
           <div class="field">
             <label for="email">Email</label>
             <input type="email" id="email" name="email" autocomplete="email">
-            <small class="hint">Only needed if you want email alerts.</small>
           </div>
         </div>
 
         <div class="actions">
           <button type="submit" id="check-btn" class="btn btn-secondary">Check Status</button>
-          <button type="button" id="subscribe-btn" class="btn btn-primary">Email me when it opens</button>
+          <button type="button" id="subscribe-btn" class="btn btn-primary">Track</button>
         </div>
       </form>
 

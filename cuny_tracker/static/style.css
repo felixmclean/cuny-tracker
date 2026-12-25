@@ -4,12 +4,14 @@
   --muted: #666666;
   --border: #e2e2e2;
   --card: #ffffff;
-  --accent: #2563eb;
+  --accent: #1967d2;
+  --accent-hover: #1558b0;
+  --accent-active: #124993;
   --open-bg: #e7f6ec;
   --open-fg: #1a7f37;
   --closed-bg: #fdecec;
   --closed-fg: #b42318;
-  --radius: 8px;
+  --radius: 4px;
   --maxw: 760px;
 }
 
@@ -33,7 +35,7 @@ a { color: var(--accent); }
   width: 100%;
   max-width: var(--maxw);
   margin: 0 auto;
-  padding: 28px 20px 48px;
+  padding: 28px 20px 20px;
   flex: 1 0 auto;
 }
 .container.vcenter {
@@ -78,17 +80,93 @@ label {
   font-size: 0.9rem;
   margin-bottom: 4px;
 }
-input, select {
+input, select, .dropdown-input {
   font: inherit;
   color: var(--fg);
-  background: #fff;
+  background-color: #fff;
   padding: 9px 11px;
   border: 1px solid #c9ced6;
-  border-radius: 6px;
+  border-radius: 3px;
   width: 100%;
+  height: 44px;
 }
-input:focus, select:focus, .btn:focus, a:focus {
+select, .dropdown-input {
+  appearance: none;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23444' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+}
+select, .dropdown-toggle { cursor: pointer; }
+.dropdown-toggle {
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dropdown-toggle.is-placeholder {
+  color: var(--muted);
+}
+.dropdown-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+input:focus, select:focus, .dropdown-input:focus, .btn:focus, a:focus {
   outline: 1.5px solid var(--muted);
+}
+.dropdown {
+  position: relative;
+}
+.dropdown-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: #fff;
+  border: 1px solid #c9ced6;
+  border-radius: 3px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  max-height: min(224px, 45vh);
+  overflow-y: auto;
+}
+.dropdown-menu.open-up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+.dropdown-option {
+  padding: 6px 11px;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dropdown-option.is-active {
+  background: var(--accent);
+  color: #fff;
+}
+.dropdown-option.is-selected:not(.is-active) {
+  font-weight: 600;
+}
+.dropdown-empty {
+  padding: 6px 11px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 .hint {
   color: var(--muted);
@@ -114,11 +192,11 @@ input:focus, select:focus, .btn:focus, a:focus {
 }
 .btn[disabled] { opacity: 0.6; cursor: progress; }
 .btn-primary {
-  background: rgb(162, 59, 103);
+  background: var(--accent);
   color: #fff;
 }
-.btn-primary:hover:not([disabled]) { background: #d56698; }
-.btn-primary:active:not([disabled]) { background: rgb(162, 59, 103); }
+.btn-primary:hover:not([disabled]) { background: var(--accent-hover); }
+.btn-primary:active:not([disabled]) { background: var(--accent-active); }
 .btn-secondary {
   background: transparent;
   color: #444;
@@ -130,7 +208,7 @@ input:focus, select:focus, .btn:focus, a:focus {
 .message {
   margin-top: 18px;
   padding: 12px 14px;
-  border-radius: 6px;
+  border-radius: 3px;
   font-size: 0.95rem;
   border: 1px solid var(--border);
   white-space: pre-line;
@@ -171,7 +249,7 @@ input:focus, select:focus, .btn:focus, a:focus {
 .footer-inner {
   max-width: var(--maxw);
   margin: 0 auto;
-  padding: 18px 20px;
+  padding: 9px 20px;
   text-align: center;
 }
 .footer-note {

@@ -124,6 +124,14 @@ class SubscribeRequest(BaseModel):
     session: str = "Regular Academic Session"
     email: str
 
+    @field_validator("institution")
+    @classmethod
+    def _institution(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Select an institution.")
+        return v
+
     @field_validator("class_number")
     @classmethod
     def _digits(cls, v: str) -> str:
@@ -176,6 +184,8 @@ async def status(
     year: int = Query(...),
     session: str = Query("Regular Academic Session"),
 ):
+    if not institution.strip():
+        return JSONResponse({"ok": False, "found": False, "error": "Select an institution."}, status_code=400)
     try:
         params = CourseParams(class_number, term, year, session, institution)
     except ParamError as exc:
