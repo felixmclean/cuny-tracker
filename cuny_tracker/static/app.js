@@ -74,15 +74,6 @@
       [data.course_name, data.course_title].filter(Boolean).join(" ") || "Class";
     resultEl.appendChild(h);
 
-    if (data.course_number) {
-      const sub = document.createElement("p");
-      sub.className = "sub";
-      sub.textContent =
-        "Class #" + data.course_number + " · " + data.institution +
-        " · " + data.term + " " + data.year;
-      resultEl.appendChild(sub);
-    }
-
     const dl = document.createElement("dl");
     row(dl, "Current Status", data.status || "Unknown");
     row(dl, "Instructor", data.instructor);
