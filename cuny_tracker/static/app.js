@@ -51,8 +51,8 @@
 
   function validateCore(v) {
     if (!v.class_number) return "Enter a class number";
-    if (!/^\d+$/.test(v.class_number)) return "Class number must be digits only.";
-    if (!v.institution) return "Select an institution.";
+    if (!/^\d+$/.test(v.class_number)) return "Invalid class details";
+    if (!v.institution) return "Select an institution";
     return null;
   }
 
@@ -122,11 +122,11 @@
         renderResult(data);
       } else {
         resultEl.hidden = true;
-        showMessage(data.error || "No class found for those details.", "err");
+        showMessage(data.error || "Invalid class details", "err");
       }
     } catch (e) {
       resultEl.hidden = true;
-      showMessage("Network error. Check your connection and try again.", "err");
+      showMessage("Network error", "err");
     } finally {
       setBusy(checkBtn, false);
     }
@@ -167,10 +167,10 @@
       if (data.ok) {
         showMessage(data.message || "You're subscribed.", data.already ? "info" : "ok");
       } else {
-        showMessage(data.error || "Couldn't subscribe. Try again.", "err");
+        showMessage(data.error || "Something went wrong", "err");
       }
     } catch (e) {
-      showMessage("Network error. Check your connection and try again.", "err");
+      showMessage("Network error", "err");
     } finally {
       setBusy(subBtn, false);
     }

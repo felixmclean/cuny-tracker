@@ -129,7 +129,7 @@ class SubscribeRequest(BaseModel):
     def _institution(cls, v: str) -> str:
         v = v.strip()
         if not v:
-            raise ValueError("Select an institution.")
+            raise ValueError("Select an institution")
         return v
 
     @field_validator("class_number")
@@ -137,7 +137,7 @@ class SubscribeRequest(BaseModel):
     def _digits(cls, v: str) -> str:
         v = v.strip()
         if not v.isdigit():
-            raise ValueError("Class number must be numeric.")
+            raise ValueError("Invalid class details")
         return v
 
     @field_validator("email")
@@ -145,7 +145,7 @@ class SubscribeRequest(BaseModel):
     def _email(cls, v: str) -> str:
         v = v.strip().lower()
         if not _EMAIL_RE.match(v):
-            raise ValueError("That doesn't look like a valid email address.")
+            raise ValueError("Invalid email address")
         return v
 
 
@@ -185,7 +185,7 @@ async def status(
     session: str = Query("Regular Academic Session"),
 ):
     if not institution.strip():
-        return JSONResponse({"ok": False, "found": False, "error": "Select an institution."}, status_code=400)
+        return JSONResponse({"ok": False, "found": False, "error": "Select an institution"}, status_code=400)
     try:
         params = CourseParams(class_number, term, year, session, institution)
     except ParamError as exc:
@@ -208,7 +208,7 @@ async def subscribe(request: Request, payload: SubscribeRequest):
     settings = get_settings()
     if not settings.db_configured:
         return JSONResponse(
-            {"ok": False, "error": "Subscriptions are temporarily unavailable. Try again later."},
+            {"ok": False, "error": "Something went wrong"},
             status_code=503,
         )
 
@@ -221,7 +221,7 @@ async def subscribe(request: Request, payload: SubscribeRequest):
 
     if (params.term, params.year) == ("Fall Term", 2026):
         return JSONResponse(
-            {"ok": False, "error": "Fall 2026 has ended. Choose a different term."},
+            {"ok": False, "error": _UNREACHABLE},
             status_code=400,
         )
 
@@ -242,7 +242,7 @@ async def subscribe(request: Request, payload: SubscribeRequest):
     except Exception as exc:
         log.error("Subscribe DB error: %s", exc)
         return JSONResponse(
-            {"ok": False, "error": "Something went wrong saving your subscription. Try again."},
+            {"ok": False, "error": "Something went wrong"},
             status_code=500,
         )
 
