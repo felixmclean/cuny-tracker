@@ -51,7 +51,7 @@
 
   function validateCore(v) {
     if (!v.class_number) return "Enter a class number";
-    if (!/^\d+$/.test(v.class_number)) return "Invalid class details";
+    if (!/^\d+$/.test(v.class_number)) return "Invalid class number";
     if (!v.institution) return "Select an institution";
     return null;
   }
@@ -113,7 +113,7 @@
         renderResult(data);
       } else {
         resultEl.hidden = true;
-        showMessage(data.error || "Invalid class details", "err");
+        showMessage(data.error || "Invalid class number", "err");
       }
     } catch (e) {
       resultEl.hidden = true;
@@ -132,7 +132,7 @@
       return;
     }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) {
-      showMessage("Enter a valid email address", "err");
+      showMessage("Enter an email address", "err");
       fields.email.focus();
       return;
     }
