@@ -48,6 +48,7 @@ def test_lifetime_counts(monkeypatch):
             assert await stats() == (1, 1, 1, 1)
             await db.delete_subscription_by_token(conn, "initial")
             assert await stats() == (1, 1, 1, 1)
+            assert await db.fetch_pollable_courses(conn) == []
 
             again = await course("1262")
             assert await db.create_subscription(conn, again, "one@example.org", "a", "Closed")
@@ -56,6 +57,8 @@ def test_lifetime_counts(monkeypatch):
             assert await stats() == (2, 1, 3, 1)
             new = await course("1272")
             assert await db.create_subscription(conn, new, "two@example.org", "d", "Closed")
+            courses = await db.fetch_pollable_courses(conn)
+            assert [(c["id"], c["subscription_count"]) for c in courses] == [(again, 2), (new, 1)]
             sub, = await db.fetch_subscriptions_for_course(conn, new)
             await db.update_subscription(conn, sub["id"], "Open", notified=True)
             await db.update_subscription(conn, sub["id"], "Closed")

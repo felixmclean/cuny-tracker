@@ -215,8 +215,9 @@ async def create_subscription(
 async def fetch_pollable_courses(conn: psycopg.AsyncConnection) -> list[dict[str, Any]]:
     cur = await conn.execute(
         """
-        SELECT * FROM courses c
-        WHERE EXISTS (SELECT 1 FROM subscriptions s WHERE s.course_id = c.id)
+        SELECT c.*, count(*) AS subscription_count
+        FROM courses c JOIN subscriptions s ON s.course_id = c.id
+        GROUP BY c.id
         ORDER BY c.id
         """
     )

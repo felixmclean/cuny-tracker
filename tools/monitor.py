@@ -2,6 +2,7 @@ import json
 import os
 import smtplib
 import ssl
+import time
 from email.message import EmailMessage
 from pathlib import Path
 from urllib.request import urlopen
@@ -15,17 +16,12 @@ def healthy(url):
         return False
 
 
-def send_alert(url, recovered):
+def send_message(subject, body):
     message = EmailMessage()
     message["From"] = os.environ["SMTP_FROM_EMAIL"]
     message["To"] = os.environ["MONITOR_EMAIL"]
-    message["Subject"] = "CUNY Tracker recovered" if recovered else "CUNY Tracker outage"
-    summary = (
-        "The service is responding and class polling is working again."
-        if recovered else
-        "Two consecutive service checks failed. Check the web app and the latest class poll."
-    )
-    message.set_content(f"{summary}\n\nHealth check: {url}\n")
+    message["Subject"] = subject
+    message.set_content(body)
 
     context = ssl.create_default_context()
     address = (os.environ["SMTP_HOST"], int(os.getenv("SMTP_PORT", "587")))
@@ -37,6 +33,62 @@ def send_alert(url, recovered):
     with server:
         server.login(os.environ["SMTP_USERNAME"], os.environ["SMTP_PASSWORD"])
         server.send_message(message)
+
+
+def send_alert(url, recovered):
+    subject = "CUNY Tracker recovered" if recovered else "CUNY Tracker outage"
+    summary = (
+        "The service is responding and class polling is working again."
+        if recovered else
+        "Two consecutive service checks failed. Check the web app and the latest class poll."
+    )
+    send_message(subject, f"{summary}\n\nHealth check: {url}\n")
+
+
+def save_state(state, value):
+    temp = state.with_suffix(".tmp")
+    temp.write_text(value)
+    temp.replace(state)
+
+
+def check_classes(path, state):
+    if not path.exists():
+        return
+    with path.open() as source:
+        report = json.load(source)
+        if time.time() - os.fstat(source.fileno()).st_mtime > 120 * report["interval"]:
+            return
+
+    warned = json.loads(state.read_text()) if state.exists() else {}
+    active = set(report["active"])
+    failures = report["failures"]
+    new = {key: row for key, row in failures.items()
+           if row["streak"] >= 4 and key not in warned}
+    recovered = [label for key, label in warned.items() if key in active and key not in failures]
+    remaining = {key: label for key, label in warned.items() if key in failures}
+
+    if new or recovered:
+        lines = []
+        if new:
+            noun = "class" if len(new) == 1 else "classes"
+            subject = f"CUNY Tracker warning: {len(new)} {noun} failed four consecutive polls"
+            lines.append("Seat alerts may be delayed for the following classes.\n")
+            lines.extend(f"{row['label']} - {row['reason']}" for row in new.values())
+            count = sum(row["subscriptions"] for row in new.values())
+            lines.append(f"\nAffected subscriptions: {count}")
+        else:
+            subject = "CUNY Tracker: class checks recovered"
+        if recovered:
+            lines.extend(["\nThese class checks are working again.\n", *recovered])
+        lines.extend([
+            f"\nSuccessful checks: {len(active) - len(failures)}/{len(active)}",
+            f"Polling interval: {report['interval']} minutes",
+        ])
+        send_message(subject, "\n".join(lines).strip())
+        remaining.update({key: row["label"] for key, row in new.items()})
+
+    if remaining != warned:
+        save_state(state, json.dumps(remaining))
 
 
 def check(url, state):
@@ -54,10 +106,11 @@ def check(url, state):
         return
 
     if previous != current:
-        temp = state.with_suffix(".tmp")
-        temp.write_text(current)
-        temp.replace(state)
+        save_state(state, current)
 
 
 if __name__ == "__main__":
-    check(os.environ["BASE_URL"].rstrip("/") + "/health", Path(os.environ["STATE_DIRECTORY"]) / "status")
+    directory = Path(os.environ["STATE_DIRECTORY"])
+    check(os.environ["BASE_URL"].rstrip("/") + "/health", directory / "status")
+    if path := os.getenv("POLL_REPORT_PATH"):
+        check_classes(Path(path), directory / "classes")
