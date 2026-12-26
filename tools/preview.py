@@ -109,13 +109,14 @@ async def samples():
 
 
 def render() -> str:
+    sample = asyncio.run(samples())
     home = inline_page("index.html", institutions=INSTITUTIONS, terms=TERMS, sessions=SESSIONS,
                        default_term=main.DEFAULT_TERM, default_year=main.DEFAULT_YEAR,
                        year_options=[main.DEFAULT_YEAR, main.DEFAULT_YEAR + 1])
     return env.get_template("gallery.html").render(
-        groups=GROUPS, sample=asyncio.run(samples()), home=home,
-        pages={"unsubscribe": inline_page("unsubscribe.html", removed=True),
-               "invalid": inline_page("unsubscribe.html", removed=False)},
+        groups=GROUPS, sample=sample, home=home,
+        pages={"unsubscribe": inline_page("unsubscribe.html", removed=sample["result"]),
+               "invalid": inline_page("unsubscribe.html", removed=None)},
         script=(APP / "static/app.js").read_text(),
         icon=base64.b64encode((APP / "static/favicon.ico").read_bytes()).decode(),
     )

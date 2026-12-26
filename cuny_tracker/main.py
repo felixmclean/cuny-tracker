@@ -277,16 +277,15 @@ async def subscribe(request: Request, payload: SubscribeRequest):
     return {"ok": True, "already": False, "message": message, "status": avail.status, "emailed": True}
 
 
-async def _do_unsubscribe(token: str) -> bool:
+async def _do_unsubscribe(token: str) -> dict | None:
     if not token:
-        return False
+        return None
     try:
         async with db.get_conn() as conn:
-            row = await db.delete_subscription_by_token(conn, token)
-        return row is not None
+            return await db.delete_subscription_by_token(conn, token)
     except Exception as exc:
         log.error("Unsubscribe error: %s", exc)
-        return False
+        return None
 
 
 @app.get("/unsubscribe", response_class=HTMLResponse)
@@ -300,4 +299,4 @@ async def unsubscribe_page(request: Request, token: str = Query("")):
 @app.post("/unsubscribe")
 async def unsubscribe_oneclick(token: str = Query("")):
     removed = await _do_unsubscribe(token)
-    return {"ok": removed}
+    return {"ok": removed is not None}

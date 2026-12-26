@@ -14,7 +14,7 @@
     <section class="card center">
       {% if removed %}
       <h1>You're unsubscribed</h1>
-      <p>You won't get any more emails about that class.</p>
+      <p>You won't get any more emails about {% if removed.course_name %}{{ removed.course_name }} - {% else %}class {% endif %}{{ removed.class_number }}.</p>
       {% else %}
       <h1>Link not found</h1>
       <p>Unsubscribe link is invalid or already used</p>

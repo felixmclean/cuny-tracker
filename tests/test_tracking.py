@@ -73,7 +73,7 @@ def test_lifetime_counts(monkeypatch):
 
                 retry = await api.post("/subscribe", json=payload)
                 assert retry.json()["emailed"]
-                token = confirm.await_args.args[2].split("token=")[1]
+                unsubscribe_url = confirm.await_args.args[2]
                 duplicate = await api.post("/subscribe", json=payload)
                 assert duplicate.json()["already"]
                 assert confirm.await_count == 2
@@ -90,7 +90,14 @@ def test_lifetime_counts(monkeypatch):
             await db.update_subscription(conn, sub["id"], "Open", notified=True)
             await db.update_subscription(conn, sub["id"], "Closed")
             await db.update_subscription(conn, sub["id"], "Open", notified=True)
-            await db.delete_subscription_by_token(conn, token)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app)) as api:
+                page = await api.get(unsubscribe_url)
+                assert page.status_code == 200 and "MTH 3020 - 123." in page.text
+                assert payload["email"] not in page.text
+                reused = await api.get(unsubscribe_url)
+                assert reused.status_code == 404 and "MTH 3020" not in reused.text
+                one_click = await api.post(confirm.await_args.args[2])
+                assert one_click.json() == {"ok": True}
             await db.init_db()
             assert await stats() == (2, 2, 4, 3)
 

@@ -277,7 +277,11 @@ async def delete_subscription_by_token(conn: psycopg.AsyncConnection, token: str
     async with conn.transaction():
         row = await (
             await conn.execute(
-                "DELETE FROM subscriptions WHERE unsubscribe_token = %s RETURNING course_id, email",
+                """
+                DELETE FROM subscriptions s USING courses c
+                WHERE s.unsubscribe_token = %s AND s.course_id = c.id
+                RETURNING s.course_id, c.course_name, c.class_number
+                """,
                 (token,),
             )
         ).fetchone()
