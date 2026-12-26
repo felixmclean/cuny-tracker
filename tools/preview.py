@@ -108,7 +108,7 @@ async def samples():
     with patch.object(emailer, "send_email") as capture:
         for key, send, course in [
             ("confirmed", emailer.send_confirmation, result),
-            ("confirmed-full", emailer.send_confirmation, dict(result, waitlist_full=True)),
+            ("confirmed-full", emailer.send_confirmation, dict(result, has_waitlist=True)),
             ("available", emailer.send_open_notification, dict(result, status="Open")),
             ("waitlist", emailer.send_waitlist_notification, dict(result, status="Wait List")),
         ]:

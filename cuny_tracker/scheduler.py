@@ -65,12 +65,14 @@ async def _process_course(conn, scraper: Scraper, base_url: str, course: dict) -
 
     subscribers = await db.fetch_subscriptions_for_course(conn, course_id)
     waitlist = availability.waitlist
+    has_waitlist = availability.has_waitlist
     success = True
     for sub in subscribers:
         old_status = sub["last_status"]
         was_full = sub["waitlist_full"]
         full = was_full if waitlist is None else waitlist == "full"
-        seat_open = opened_up(old_status, new_status)
+        waitlist_only = has_waitlist or was_full or old_status == "Wait List"
+        seat_open = not waitlist_only and opened_up(old_status, new_status)
         waitlist_open = was_full and waitlist == "available"
         if seat_open or waitlist_open:
             unsubscribe_url = f"{base_url}/unsubscribe?token={sub['unsubscribe_token']}"

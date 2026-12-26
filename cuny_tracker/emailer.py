@@ -112,15 +112,15 @@ def _render(
     return text, html_body
 
 
-def alert_description(waitlist_full: bool) -> str:
-    if waitlist_full:
-        return "You will receive an email when a class seat or a waitlist spot becomes available."
+def alert_description(has_waitlist: bool) -> str:
+    if has_waitlist:
+        return "You will receive an email when a spot becomes available on the waitlist."
     return "You will receive an email when a seat opens."
 
 
 async def send_confirmation(course: dict, email: str, unsubscribe_url: str) -> bool:
     line = _course_line(course)
-    description = alert_description(course.get("waitlist_full", False))
+    description = alert_description(course.get("has_waitlist", False))
     text, html_body = _render(
         "Tracking confirmed",
         f"You're now tracking {line}. {description}",
@@ -150,7 +150,7 @@ async def send_waitlist_notification(course: dict, email: str, unsubscribe_url: 
     text, html_body = _render(
         "Waitlist spot available",
         f"A spot is available on the waitlist for {_course_line(course)}. "
-        "Join the waitlist on CUNYfirst. You will still receive an email if a seat becomes available in the class.",
+        "Join the waitlist on CUNYfirst.",
         course,
         unsubscribe_url,
     )

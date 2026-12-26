@@ -244,7 +244,7 @@ async def subscribe(request: Request, payload: SubscribeRequest):
             )
             if subscription_id is not None:
                 course = _status_dict(params, details, avail)
-                course["waitlist_full"] = avail.waitlist == "full"
+                course["has_waitlist"] = avail.has_waitlist
                 unsubscribe_url = f"{settings.base_url}/unsubscribe?token={token}"
                 if not await send_confirmation(course, payload.email, unsubscribe_url):
                     raise ConfirmationFailed
@@ -270,7 +270,7 @@ async def subscribe(request: Request, payload: SubscribeRequest):
             "ok": True,
             "already": True,
             "message": f"You're already tracking {label}.\n"
-                       f"{alert_description(avail.waitlist == 'full')}",
+                       f"{alert_description(avail.has_waitlist)}",
             "status": avail.status,
         }
 

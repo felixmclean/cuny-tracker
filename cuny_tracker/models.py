@@ -38,8 +38,6 @@ def opened_up(previous: str | None, current: str | None) -> bool:
 
 
 def waitlist_state(status: str | None, capacity: str | None, used: str | None) -> str | None:
-    if status == STATUS_OPEN:
-        return "inactive"
     try:
         limit, enrolled = int(capacity), int(used)
     except (TypeError, ValueError):
@@ -115,6 +113,13 @@ class CourseAvailabilities:
     currently_enrolled: str
     currently_waitlisted: str
     available_seats: str
+
+    @property
+    def has_waitlist(self) -> bool:
+        return self.status == "Wait List" or any(
+            value and value.strip().isdecimal() and int(value) > 0
+            for value in (self.waitlist_capacity, self.currently_waitlisted)
+        )
 
     @property
     def waitlist(self) -> str | None:

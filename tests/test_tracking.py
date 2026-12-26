@@ -79,15 +79,21 @@ def test_lifetime_counts(monkeypatch):
 
                 retry = await api.post("/subscribe", json=payload)
                 assert retry.json()["emailed"]
+                assert confirm.await_args.args[0]["has_waitlist"]
                 unsubscribe_url = confirm.await_args.args[2]
+                avail.status, avail.currently_waitlisted = "Wait List", "4"
                 duplicate = await api.post("/subscribe", json=payload)
                 assert duplicate.json()["already"]
+                assert "waitlist" in duplicate.json()["message"]
                 assert confirm.await_count == 2
                 assert await stats() == (2, 2, 2, 1)
 
+                avail.status = "Closed"
+                avail.waitlist_capacity = avail.currently_waitlisted = "0"
                 for email in ("one@example.org", "two@example.org"):
                     response = await api.post("/subscribe", json=dict(payload, email=email, year=2026))
                     assert response.json()["emailed"]
+                    assert not confirm.await_args.args[0]["has_waitlist"]
 
             courses = await db.fetch_pollable_courses(conn)
             assert [(c["year"], c["subscription_count"]) for c in courses] == [(2027, 1), (2026, 2)]
@@ -100,6 +106,9 @@ def test_lifetime_counts(monkeypatch):
                 avail.status, avail.currently_waitlisted = status, used
                 return await scheduler._process_course(conn, scraper, settings.base_url, courses[0])
 
+            avail.waitlist_capacity = "5"
+            assert await poll("Open", "0")
+            seat.assert_not_awaited()
             assert not await poll("Wait List", "4")
             await db.init_db()
             assert await poll("Wait List", "4")
@@ -113,6 +122,12 @@ def test_lifetime_counts(monkeypatch):
             assert await poll("Wait List", "4")
             assert waitlist.await_count == 3
             assert await poll("Open", "0")
+            assert await poll("Closed", "3")
+            assert await poll("Open", "0")
+            seat.assert_not_awaited()
+            assert await stats() == (2, 2, 4, 1)
+            avail.waitlist_capacity = "0"
+            assert await scheduler._process_course(conn, scraper, settings.base_url, courses[1])
             assert seat.await_count == 2
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app)) as api:
                 page = await api.get(unsubscribe_url)

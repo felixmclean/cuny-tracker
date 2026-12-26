@@ -85,8 +85,11 @@ def test_only_successful_opening_email_advances_subscription(monkeypatch):
             scraper._client = working
             subscribers = [
                 dict(id=i, email="test@example.org", unsubscribe_token="test", last_status=state,
-                     waitlist_full=state == "Closed")
-                for i, state in enumerate(["Open", None, "Closed", "Wait List"])
+                     waitlist_full=full)
+                for i, (state, full) in enumerate([
+                    ("Open", False), (None, False), ("Closed", False), ("Closed", False),
+                    ("Wait List", False), ("Closed", True),
+                ])
             ]
             monkeypatch.setattr(db, "update_course_cache", AsyncMock())
             monkeypatch.setattr(db, "fetch_subscriptions_for_course", AsyncMock(return_value=subscribers))
@@ -97,7 +100,9 @@ def test_only_successful_opening_email_advances_subscription(monkeypatch):
             assert scheduler.send_open_notification.await_count == 2
             scheduler.send_waitlist_notification.assert_not_awaited()
             calls = db.update_subscription.await_args_list
-            assert [(call.args[1], call.kwargs["seat_notified"]) for call in calls] == [(1, False), (3, True)]
+            assert [(call.args[1], call.kwargs["seat_notified"]) for call in calls] == [
+                (1, False), (3, True), (4, False), (5, False)
+            ]
 
     asyncio.run(run())
 
@@ -110,7 +115,7 @@ def test_only_successful_opening_email_advances_subscription(monkeypatch):
     ("Wait List", "10", "9", "available"),
     ("Wait List", "10", "", None),
     ("Wait List", "10", "-1", None),
-    ("Open", "10", "9", "inactive"),
+    ("Open", "10", "9", None),
 ])
 def test_waitlist_availability(status, capacity, used, expected):
     assert waitlist_state(status, capacity, used) == expected
