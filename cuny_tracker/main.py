@@ -203,6 +203,10 @@ async def status(
     return {"ok": True, "found": True, **_status_dict(params, details, avail)}
 
 
+class ConfirmationFailed(Exception):
+    pass
+
+
 @app.post("/subscribe")
 async def subscribe(request: Request, payload: SubscribeRequest):
     settings = get_settings()
@@ -235,12 +239,23 @@ async def subscribe(request: Request, payload: SubscribeRequest):
     try:
         async with db.get_conn() as conn, conn.transaction():
             course_id = await db.ensure_course(conn, params, details, avail)
-            created = await db.create_subscription(
+            subscription_id = await db.insert_subscription(
                 conn, course_id, payload.email, token, avail.status
             )
-            course_row = _status_dict(params, details, avail)
+            if subscription_id is not None:
+                course = _status_dict(params, details, avail)
+                unsubscribe_url = f"{settings.base_url}/unsubscribe?token={token}"
+                if not await send_confirmation(course, payload.email, unsubscribe_url):
+                    raise ConfirmationFailed
+                await db.record_subscription(conn, subscription_id)
+    except ConfirmationFailed:
+        return JSONResponse(
+            {"ok": False, "error": "We couldn't send your confirmation email. "
+                                   "Tracking hasn't started. Please try again."},
+            status_code=503,
+        )
     except Exception as exc:
-        log.error("Subscribe DB error: %s", exc)
+        log.error("Subscription failed: %s", exc)
         return JSONResponse(
             {"ok": False, "error": "Something went wrong"},
             status_code=500,
@@ -249,7 +264,7 @@ async def subscribe(request: Request, payload: SubscribeRequest):
     full_name = f"{details.course_name} {details.course_title}".strip()
     label = f"{full_name} - {params.class_number}"
 
-    if not created:
+    if subscription_id is None:
         return {
             "ok": True,
             "already": True,
@@ -258,15 +273,8 @@ async def subscribe(request: Request, payload: SubscribeRequest):
             "status": avail.status,
         }
 
-    unsubscribe_url = f"{settings.base_url}/unsubscribe?token={token}"
-    emailed = await send_confirmation(course_row, payload.email, unsubscribe_url)
-    message = (
-        f"You're now tracking {label}.\n"
-        + ("Check your inbox for a confirmation email." if emailed
-           else "We'll email you when a seat opens. (A confirmation email couldn't be sent. "
-                "Please use a correct email address.)")
-    )
-    return {"ok": True, "already": False, "message": message, "status": avail.status, "emailed": emailed}
+    message = f"You're now tracking {label}.\nCheck your inbox for a confirmation email."
+    return {"ok": True, "already": False, "message": message, "status": avail.status, "emailed": True}
 
 
 async def _do_unsubscribe(token: str) -> bool:

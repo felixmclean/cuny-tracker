@@ -187,13 +187,13 @@ async def ensure_course(
     return int(row["id"])
 
 
-async def create_subscription(
+async def insert_subscription(
     conn: psycopg.AsyncConnection,
     course_id: int,
     email: str,
     token: str,
     baseline_status: str | None,
-) -> bool:
+) -> int | None:
     row = await (
         await conn.execute(
             """
@@ -205,11 +205,12 @@ async def create_subscription(
             (course_id, email, token, baseline_status),
         )
     ).fetchone()
-    if row is None:
-        return False
-    await _record_identities(conn, row["id"])
+    return row["id"] if row else None
+
+
+async def record_subscription(conn: psycopg.AsyncConnection, subscription_id: int) -> None:
+    await _record_identities(conn, subscription_id)
     await conn.execute("UPDATE tracking_totals SET subscriptions_created = subscriptions_created + 1")
-    return True
 
 
 async def fetch_pollable_courses(conn: psycopg.AsyncConnection) -> list[dict[str, Any]]:

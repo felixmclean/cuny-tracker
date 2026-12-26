@@ -91,14 +91,13 @@ async def samples():
     with (
         patch.object(main, "get_settings", return_value=settings),
         patch.object(main, "db", get_conn=sample_connection, ensure_course=AsyncMock(return_value=1),
-                     create_subscription=AsyncMock(side_effect=[True, False, True])),
+                     insert_subscription=AsyncMock(side_effect=[1, None, 2]), record_subscription=AsyncMock()),
         patch.object(main, "send_confirmation", side_effect=[True, False]),
     ):
-        for key in ("track", "already", "no-email"):
-            responses[key] = await main.subscribe(request, payload)
-        settings.db_configured = False
-        error = await main.subscribe(request, payload)
-        responses["server-error"] = json.loads(error.body)
+        for key in ("track", "already", "no-email", "server-error"):
+            settings.db_configured = key != "server-error"
+            reply = await main.subscribe(request, payload)
+            responses[key] = reply if isinstance(reply, dict) else json.loads(reply.body)
 
     messages = {}
     with patch.object(emailer, "send_email") as capture:

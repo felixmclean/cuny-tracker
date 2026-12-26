@@ -1,13 +1,17 @@
 import asyncio
 import os
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import httpx
 import psycopg
 import pytest
 from psycopg.rows import dict_row
 
-from cuny_tracker import db
+from cuny_tracker import db, main
+from cuny_tracker.models import CourseAvailabilities, CourseDetails
 
 
 @pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="needs disposable Postgres")
@@ -31,7 +35,7 @@ def test_lifetime_counts(monkeypatch):
             async def course(term_code):
                 row = await (await conn.execute(
                     "INSERT INTO courses (class_number, institution, term, year, session, term_code) "
-                    "VALUES ('123', 'Baruch College', 'Spring Term', %s, 'Regular', %s) RETURNING id",
+                    "VALUES ('123', 'Baruch College', 'Spring Term', %s, 'Regular Academic Session', %s) RETURNING id",
                     (2026 if term_code == "1262" else 2027, term_code),
                 )).fetchone()
                 return row["id"]
@@ -50,20 +54,43 @@ def test_lifetime_counts(monkeypatch):
             assert await stats() == (1, 1, 1, 1)
             assert await db.fetch_pollable_courses(conn) == []
 
-            again = await course("1262")
-            assert await db.create_subscription(conn, again, "one@example.org", "a", "Closed")
-            assert not await db.create_subscription(conn, again, "one@example.org", "b", "Closed")
-            assert await db.create_subscription(conn, again, "two@example.org", "c", "Closed")
-            assert await stats() == (2, 1, 3, 1)
-            new = await course("1272")
-            assert await db.create_subscription(conn, new, "two@example.org", "d", "Closed")
+            settings = SimpleNamespace(db_configured=True, base_url="https://example.org")
+            details = CourseDetails("123", "MTH 3020", "Calculus III", "", "", "", "")
+            avail = CourseAvailabilities("Closed", "30", "0", "30", "0", "0")
+            scraper = SimpleNamespace(lookup=AsyncMock(return_value=(details, avail)))
+            confirm = AsyncMock(side_effect=[False, True, True, True])
+            monkeypatch.setattr(main, "get_settings", lambda: settings)
+            monkeypatch.setattr(main.app.state, "scraper", scraper, raising=False)
+            monkeypatch.setattr(main, "send_confirmation", confirm)
+            payload = dict(class_number="123", institution="Baruch College", session="Regular Academic Session",
+                           term="Spring Term", year=2027, email="two@example.org")
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app),
+                                         base_url=settings.base_url) as api:
+                failed = await api.post("/subscribe", json=payload)
+                assert failed.status_code == 503 and not failed.json()["ok"]
+                assert await stats() == (1, 1, 1, 1)
+                assert await (await conn.execute("SELECT id FROM courses")).fetchone() is None
+
+                retry = await api.post("/subscribe", json=payload)
+                assert retry.json()["emailed"]
+                token = confirm.await_args.args[2].split("token=")[1]
+                duplicate = await api.post("/subscribe", json=payload)
+                assert duplicate.json()["already"]
+                assert confirm.await_count == 2
+                assert await stats() == (2, 2, 2, 1)
+
+                for email in ("one@example.org", "two@example.org"):
+                    response = await api.post("/subscribe", json=dict(payload, email=email, year=2026))
+                    assert response.json()["emailed"]
+
             courses = await db.fetch_pollable_courses(conn)
-            assert [(c["id"], c["subscription_count"]) for c in courses] == [(again, 2), (new, 1)]
+            assert [(c["year"], c["subscription_count"]) for c in courses] == [(2027, 1), (2026, 2)]
+            new = courses[0]["id"]
             sub, = await db.fetch_subscriptions_for_course(conn, new)
             await db.update_subscription(conn, sub["id"], "Open", notified=True)
             await db.update_subscription(conn, sub["id"], "Closed")
             await db.update_subscription(conn, sub["id"], "Open", notified=True)
-            await db.delete_subscription_by_token(conn, "d")
+            await db.delete_subscription_by_token(conn, token)
             await db.init_db()
             assert await stats() == (2, 2, 4, 3)
 
