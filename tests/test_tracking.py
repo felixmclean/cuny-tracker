@@ -10,7 +10,7 @@ import psycopg
 import pytest
 from psycopg.rows import dict_row
 
-from cuny_tracker import db, main
+from cuny_tracker import db, main, scheduler
 from cuny_tracker.models import CourseAvailabilities, CourseDetails
 
 
@@ -44,11 +44,17 @@ def test_lifetime_counts(monkeypatch):
             await conn.execute(db.SCHEMA)
             first = await course("1262")
             await conn.execute(
+                "UPDATE courses SET status='Closed', waitlist_capacity='5', currently_waitlisted='5' WHERE id=%s",
+                (first,),
+            )
+            await conn.execute(
                 "INSERT INTO subscriptions (course_id,email,unsubscribe_token,notified_at) "
                 "VALUES (%s, 'One@example.org', 'initial', now())", (first,),
             )
             await db.init_db()
             await db.init_db()
+            initial, = await db.fetch_subscriptions_for_course(conn, first)
+            assert initial["waitlist_full"] is True
             assert await stats() == (1, 1, 1, 1)
             await db.delete_subscription_by_token(conn, "initial")
             assert await stats() == (1, 1, 1, 1)
@@ -56,7 +62,7 @@ def test_lifetime_counts(monkeypatch):
 
             settings = SimpleNamespace(db_configured=True, base_url="https://example.org")
             details = CourseDetails("123", "MTH 3020", "Calculus III", "", "", "", "")
-            avail = CourseAvailabilities("Closed", "30", "0", "30", "0", "0")
+            avail = CourseAvailabilities("Closed", "30", "5", "30", "5", "0")
             scraper = SimpleNamespace(lookup=AsyncMock(return_value=(details, avail)))
             confirm = AsyncMock(side_effect=[False, True, True, True])
             monkeypatch.setattr(main, "get_settings", lambda: settings)
@@ -85,11 +91,29 @@ def test_lifetime_counts(monkeypatch):
 
             courses = await db.fetch_pollable_courses(conn)
             assert [(c["year"], c["subscription_count"]) for c in courses] == [(2027, 1), (2026, 2)]
-            new = courses[0]["id"]
-            sub, = await db.fetch_subscriptions_for_course(conn, new)
-            await db.update_subscription(conn, sub["id"], "Open", notified=True)
-            await db.update_subscription(conn, sub["id"], "Closed")
-            await db.update_subscription(conn, sub["id"], "Open", notified=True)
+            waitlist = AsyncMock(side_effect=[False, True, True])
+            seat = AsyncMock(return_value=True)
+            monkeypatch.setattr(scheduler, "send_waitlist_notification", waitlist)
+            monkeypatch.setattr(scheduler, "send_open_notification", seat)
+
+            async def poll(status, used):
+                avail.status, avail.currently_waitlisted = status, used
+                return await scheduler._process_course(conn, scraper, settings.base_url, courses[0])
+
+            assert not await poll("Wait List", "4")
+            await db.init_db()
+            assert await poll("Wait List", "4")
+            assert await poll("Wait List", "3")
+            assert waitlist.await_count == 2
+            assert waitlist.await_args.args[2] == unsubscribe_url
+            seat.assert_not_awaited()
+            assert await stats() == (2, 2, 4, 1)
+            assert await poll("Open", "0")
+            assert await poll("Closed", "5")
+            assert await poll("Wait List", "4")
+            assert waitlist.await_count == 3
+            assert await poll("Open", "0")
+            assert seat.await_count == 2
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app)) as api:
                 page = await api.get(unsubscribe_url)
                 assert page.status_code == 200 and "MTH 3020 - 123." in page.text

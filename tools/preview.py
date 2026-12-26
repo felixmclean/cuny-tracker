@@ -39,13 +39,15 @@ GROUPS = {
                      "checking": "Checking", "lookup-error": "Invalid class number",
                      "offline": "Network error"},
     "Track": {"track": "Success", "after-check": "After checking status",
-              "already": "Already tracking", "tracking": "Tracking",
+              "already": "Already tracking", "already-full": "Already tracking with a full waitlist",
+              "tracking": "Tracking",
               "no-email": "Confirmation failed", "track-error": "Invalid class number",
               "server-error": "Server error", "track-offline": "Network error"},
     "Validation": {"missing-number": "Missing class number", "bad-number": "Invalid class number",
                    "missing-school": "Missing institution", "missing-email": "Missing email address",
                    "bad-email": "Invalid email address"},
-    "Email": {"confirmed": "Tracking confirmed", "available": "Available seat"},
+    "Email": {"confirmed": "Tracking confirmed", "confirmed-full": "Tracking with a full waitlist",
+              "available": "Available seat", "waitlist": "Waitlist spot available"},
     "Unsubscribe": {"unsubscribe": "Success", "invalid": "Invalid or used link"},
     "Other": {"404": "Page not found"},
 }
@@ -91,18 +93,26 @@ async def samples():
     with (
         patch.object(main, "get_settings", return_value=settings),
         patch.object(main, "db", get_conn=sample_connection, ensure_course=AsyncMock(return_value=1),
-                     insert_subscription=AsyncMock(side_effect=[1, None, 2]), record_subscription=AsyncMock()),
+                     insert_subscription=AsyncMock(side_effect=[1, None, 2, None]), record_subscription=AsyncMock()),
         patch.object(main, "send_confirmation", side_effect=[True, False]),
     ):
         for key in ("track", "already", "no-email", "server-error"):
             settings.db_configured = key != "server-error"
             reply = await main.subscribe(request, payload)
             responses[key] = reply if isinstance(reply, dict) else json.loads(reply.body)
+        settings.db_configured = True
+        availability.waitlist_capacity = availability.currently_waitlisted = "5"
+        responses["already-full"] = await main.subscribe(request, payload)
 
     messages = {}
     with patch.object(emailer, "send_email") as capture:
-        for key, send in [("confirmed", emailer.send_confirmation), ("available", emailer.send_open_notification)]:
-            await send(result, payload.email, "#unsubscribe")
+        for key, send, course in [
+            ("confirmed", emailer.send_confirmation, result),
+            ("confirmed-full", emailer.send_confirmation, dict(result, waitlist_full=True)),
+            ("available", emailer.send_open_notification, dict(result, status="Open")),
+            ("waitlist", emailer.send_waitlist_notification, dict(result, status="Wait List")),
+        ]:
+            await send(course, payload.email, "#unsubscribe")
             _, subject, text, html, _ = capture.await_args.args
             messages[key] = {"subject": subject, "text": text, "html": html}
     return dict(result=result, responses=responses, messages=messages, invalid=main._UNREACHABLE)

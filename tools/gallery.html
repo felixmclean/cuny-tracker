@@ -142,7 +142,7 @@
         if (key === "incomplete") Object.assign(result, {instructor: "", room: "TBA", days_and_times: ""});
         return {json: async () => result};
       }
-      const reply = sample.responses[saved ? "already" : key] || sample.responses.track;
+      const reply = sample.responses[saved && key !== "already-full" ? "already" : key] || sample.responses.track;
       saved = reply.ok;
       return {json: async () => reply};
     };

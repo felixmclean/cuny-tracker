@@ -18,7 +18,7 @@ from pydantic import BaseModel, field_validator
 from . import db
 from .config import get_settings
 from .constants import INSTITUTIONS, SESSIONS, TERMS
-from .emailer import send_confirmation
+from .emailer import alert_description, send_confirmation
 from .models import (
     CourseAvailabilities,
     CourseDetails,
@@ -240,10 +240,11 @@ async def subscribe(request: Request, payload: SubscribeRequest):
         async with db.get_conn() as conn, conn.transaction():
             course_id = await db.ensure_course(conn, params, details, avail)
             subscription_id = await db.insert_subscription(
-                conn, course_id, payload.email, token, avail.status
+                conn, course_id, payload.email, token, avail
             )
             if subscription_id is not None:
                 course = _status_dict(params, details, avail)
+                course["waitlist_full"] = avail.waitlist == "full"
                 unsubscribe_url = f"{settings.base_url}/unsubscribe?token={token}"
                 if not await send_confirmation(course, payload.email, unsubscribe_url):
                     raise ConfirmationFailed
@@ -269,7 +270,7 @@ async def subscribe(request: Request, payload: SubscribeRequest):
             "ok": True,
             "already": True,
             "message": f"You're already tracking {label}.\n"
-                       "You will receive an email when a seat opens.",
+                       f"{alert_description(avail.waitlist == 'full')}",
             "status": avail.status,
         }
 

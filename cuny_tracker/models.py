@@ -37,6 +37,22 @@ def opened_up(previous: str | None, current: str | None) -> bool:
     return previous.strip() != STATUS_OPEN
 
 
+def waitlist_state(status: str | None, capacity: str | None, used: str | None) -> str | None:
+    if status == STATUS_OPEN:
+        return "inactive"
+    try:
+        limit, enrolled = int(capacity), int(used)
+    except (TypeError, ValueError):
+        return None
+    if limit == 0:
+        return "inactive"
+    if limit < 0 or enrolled < 0 or status not in ("Closed", "Wait List"):
+        return None
+    if enrolled >= limit:
+        return "full"
+    return "available" if status == "Wait List" else None
+
+
 class ParamError(ValueError):
     pass
 
@@ -99,3 +115,7 @@ class CourseAvailabilities:
     currently_enrolled: str
     currently_waitlisted: str
     available_seats: str
+
+    @property
+    def waitlist(self) -> str | None:
+        return waitlist_state(self.status, self.waitlist_capacity, self.currently_waitlisted)

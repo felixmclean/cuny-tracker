@@ -8,7 +8,7 @@ from pathlib import Path
 from time import monotonic
 
 from . import db
-from .emailer import send_open_notification
+from .emailer import send_open_notification, send_waitlist_notification
 from .models import CourseParams, ParamError, opened_up
 from .scraper import ScrapeError, Scraper
 
@@ -64,20 +64,27 @@ async def _process_course(conn, scraper: Scraper, base_url: str, course: dict) -
     )
 
     subscribers = await db.fetch_subscriptions_for_course(conn, course_id)
+    waitlist = availability.waitlist
     success = True
     for sub in subscribers:
         old_status = sub["last_status"]
-        if opened_up(old_status, new_status):
+        was_full = sub["waitlist_full"]
+        full = was_full if waitlist is None else waitlist == "full"
+        seat_open = opened_up(old_status, new_status)
+        waitlist_open = was_full and waitlist == "available"
+        if seat_open or waitlist_open:
             unsubscribe_url = f"{base_url}/unsubscribe?token={sub['unsubscribe_token']}"
-            sent = await send_open_notification(course_view, sub["email"], unsubscribe_url)
-            if sent:
-                await db.update_subscription(conn, sub["id"], new_status, notified=True)
-                log.info("Sent opening alert for %s.", label)
-            else:
+            send = send_open_notification if seat_open else send_waitlist_notification
+            kind = "opening" if seat_open else "waitlist"
+            if not await send(course_view, sub["email"], unsubscribe_url):
                 success = False
-                log.warning("Opening alert failed for %s. Will retry.", label)
-        elif old_status != new_status:
-            await db.update_subscription(conn, sub["id"], new_status)
+                log.warning("Failed to send %s alert for %s. Will retry.", kind, label)
+                continue
+            log.info("Sent %s alert for %s.", kind, label)
+        if old_status != new_status or full != was_full:
+            await db.update_subscription(
+                conn, sub["id"], new_status, waitlist_full=full, seat_notified=seat_open
+            )
     return success
 
 

@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from cuny_tracker import db, main, scheduler
-from cuny_tracker.models import CourseParams
+from cuny_tracker.models import CourseParams, waitlist_state
 from cuny_tracker.scraper import ScrapeError, Scraper
 
 DETAIL = (Path(__file__).parent / "fixtures/mth3020_detail.html").read_text()
@@ -84,19 +84,36 @@ def test_only_successful_opening_email_advances_subscription(monkeypatch):
         async with session(DETAIL) as working:
             scraper._client = working
             subscribers = [
-                dict(id=i, email="test@example.org", unsubscribe_token="test", last_status=state)
+                dict(id=i, email="test@example.org", unsubscribe_token="test", last_status=state,
+                     waitlist_full=state == "Closed")
                 for i, state in enumerate(["Open", None, "Closed", "Wait List"])
             ]
             monkeypatch.setattr(db, "update_course_cache", AsyncMock())
             monkeypatch.setattr(db, "fetch_subscriptions_for_course", AsyncMock(return_value=subscribers))
             monkeypatch.setattr(db, "update_subscription", AsyncMock())
             monkeypatch.setattr(scheduler, "send_open_notification", AsyncMock(side_effect=[False, True]))
+            monkeypatch.setattr(scheduler, "send_waitlist_notification", AsyncMock())
             assert not await scheduler._process_course(None, scraper, "http://test", dict(COURSE, id=1))
             assert scheduler.send_open_notification.await_count == 2
+            scheduler.send_waitlist_notification.assert_not_awaited()
             calls = db.update_subscription.await_args_list
-            assert [(call.args[1], call.kwargs) for call in calls] == [(1, {}), (3, {"notified": True})]
+            assert [(call.args[1], call.kwargs["seat_notified"]) for call in calls] == [(1, False), (3, True)]
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("status, capacity, used, expected", [
+    ("Closed", "0", "0", "inactive"),
+    ("Closed", "10", "10", "full"),
+    ("Closed", "10", "9", None),
+    ("Wait List", "10", "10", "full"),
+    ("Wait List", "10", "9", "available"),
+    ("Wait List", "10", "", None),
+    ("Wait List", "10", "-1", None),
+    ("Open", "10", "9", "inactive"),
+])
+def test_waitlist_availability(status, capacity, used, expected):
+    assert waitlist_state(status, capacity, used) == expected
 
 
 def test_lookup_rejects_mismatched_institution_and_session():

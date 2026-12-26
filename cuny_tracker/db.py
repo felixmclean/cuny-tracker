@@ -8,7 +8,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from .config import get_settings
-from .models import CourseAvailabilities, CourseDetails, CourseParams
+from .models import CourseAvailabilities, CourseDetails, CourseParams, waitlist_state
 
 log = logging.getLogger("cuny_tracker.db")
 
@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     UNIQUE (course_id, email)
 );
 
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS waitlist_full BOOLEAN;
 CREATE INDEX IF NOT EXISTS idx_subscriptions_course ON subscriptions(course_id);
 
 CREATE TABLE IF NOT EXISTS tracking_totals (
@@ -126,6 +127,22 @@ async def _record_identities(conn: psycopg.AsyncConnection, subscription_id: int
 async def init_db() -> None:
     async with get_conn() as conn, conn.transaction():
         await conn.execute(SCHEMA)
+        pending = await conn.execute(
+            """
+            SELECT DISTINCT c.id, c.status, c.waitlist_capacity, c.currently_waitlisted
+            FROM courses c JOIN subscriptions s ON s.course_id = c.id
+            WHERE s.waitlist_full IS NULL
+            """
+        )
+        if courses := await pending.fetchall():
+            full = [
+                c["id"] for c in courses
+                if waitlist_state(c["status"], c["waitlist_capacity"], c["currently_waitlisted"]) == "full"
+            ]
+            await conn.execute(
+                "UPDATE subscriptions SET waitlist_full = (course_id = ANY(%s)) WHERE waitlist_full IS NULL",
+                (full,),
+            )
         seeded = await conn.execute(
             """
             INSERT INTO tracking_totals (subscriptions_created, opening_emails_sent)
@@ -192,17 +209,17 @@ async def insert_subscription(
     course_id: int,
     email: str,
     token: str,
-    baseline_status: str | None,
+    availability: CourseAvailabilities,
 ) -> int | None:
     row = await (
         await conn.execute(
             """
-            INSERT INTO subscriptions (course_id, email, unsubscribe_token, last_status)
-            VALUES (%s, %s, %s, %s)
+            INSERT INTO subscriptions (course_id, email, unsubscribe_token, last_status, waitlist_full)
+            VALUES (%s, %s, %s, %s, %s)
             ON CONFLICT (course_id, email) DO NOTHING
             RETURNING id
             """,
-            (course_id, email, token, baseline_status),
+            (course_id, email, token, availability.status, availability.waitlist == "full"),
         )
     ).fetchone()
     return row["id"] if row else None
@@ -229,7 +246,8 @@ async def fetch_subscriptions_for_course(
     conn: psycopg.AsyncConnection, course_id: int
 ) -> list[dict[str, Any]]:
     cur = await conn.execute(
-        "SELECT id, email, unsubscribe_token, last_status FROM subscriptions WHERE course_id = %s",
+        "SELECT id, email, unsubscribe_token, last_status, waitlist_full "
+        "FROM subscriptions WHERE course_id = %s",
         (course_id,),
     )
     return await cur.fetchall()
@@ -261,15 +279,15 @@ async def update_course_cache(
 
 
 async def update_subscription(
-    conn: psycopg.AsyncConnection, sub_id: int, status: str, notified: bool = False
+    conn: psycopg.AsyncConnection, sub_id: int, status: str, *, waitlist_full: bool, seat_notified: bool
 ) -> None:
     async with conn.transaction():
         await conn.execute(
-            "UPDATE subscriptions SET last_status = %s, "
+            "UPDATE subscriptions SET last_status = %s, waitlist_full = %s, "
             "notified_at = CASE WHEN %s THEN now() ELSE notified_at END WHERE id = %s",
-            (status, notified, sub_id),
+            (status, waitlist_full, seat_notified, sub_id),
         )
-        if notified:
+        if seat_notified:
             await conn.execute("UPDATE tracking_totals SET opening_emails_sent = opening_emails_sent + 1")
 
 
