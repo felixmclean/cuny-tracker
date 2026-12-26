@@ -247,20 +247,21 @@ async def subscribe(request: Request, payload: SubscribeRequest):
         )
 
     full_name = f"{details.course_name} {details.course_title}".strip()
+    label = f"{full_name} - {params.class_number}"
 
     if not created:
         return {
             "ok": True,
             "already": True,
-            "message": f"You're already tracking {full_name} (#{params.class_number}).\n"
-                       "We'll email you when a seat opens.",
+            "message": f"You're already tracking {label}.\n"
+                       "You will receive an email when a seat opens.",
             "status": avail.status,
         }
 
     unsubscribe_url = f"{settings.base_url}/unsubscribe?token={token}"
     emailed = await send_confirmation(course_row, payload.email, unsubscribe_url)
     message = (
-        f"You're now tracking {full_name} (#{params.class_number}).\n"
+        f"You're now tracking {label}.\n"
         + ("Check your inbox for a confirmation email." if emailed
            else "We'll email you when a seat opens. (A confirmation email couldn't be sent. "
                 "Please use a correct email address.)")
