@@ -186,6 +186,7 @@ input:focus, .dropdown-input:focus {
   overflow: auto;
   align-content: safe center;
   overflow-wrap: anywhere;
+  text-align: center;
   text-wrap: balance;
   font-size: 14px;
   line-height: 17px;
