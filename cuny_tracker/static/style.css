@@ -187,15 +187,14 @@ input:focus, .dropdown-input:focus {
   max-height: 100%;
   overflow: auto;
   align-content: safe center;
-  overflow-wrap: anywhere;
   text-align: center;
-  text-wrap: balance;
+  white-space: nowrap;
   font-size: 14px;
   line-height: 17px;
 }
-.message.ok { color: #10542d; background: #f5fff6; }
-.message.err { color: #a11717; background: #fff5f3; }
-.message.info { color: #19366f; background: #f4f8ff; }
+.message.ok { color: #10542d; background: #e3f7e9; }
+.message.err { color: #a11717; background: #ffe7e4; }
+.message.info { color: #19366f; background: #e6efff; }
 
 .result { color: #181818; overflow-wrap: anywhere; }
 .result h3 {
@@ -261,7 +260,7 @@ input:focus, .dropdown-input:focus {
   .status { font-size: 13px; padding: 3px 6px; }
   .result dt { font-size: 13px; }
 }
-@media (max-width: 600px) {
+@media (max-width: 660px) {
   .actions {
     grid-template-columns: 1.3fr 1fr;
     grid-template-rows: 40px 76px;
@@ -281,6 +280,7 @@ input:focus, .dropdown-input:focus {
   .intro p { font-size: 13px; line-height: 26px; }
   .grid { padding: 14px; }
   .actions { grid-template-rows: 40px 93px; }
+  .message.ok { padding-inline: 2px; letter-spacing: -.4px; }
 }
 
 body:has(.vcenter) {

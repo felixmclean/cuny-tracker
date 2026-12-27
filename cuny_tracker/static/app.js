@@ -28,7 +28,7 @@
   }
 
   function showMessage(text, kind) {
-    messageEl.textContent = text;
+    messageEl.textContent = text.endsWith(".") ? text : text + ".";
     messageEl.className = "message " + (kind || "info");
     messageEl.hidden = false;
   }
