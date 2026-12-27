@@ -1,1 +1,6 @@
-# Presence at repo root puts it on sys.path so tests can import cuny_tracker.
+import pytest
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"

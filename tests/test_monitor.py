@@ -1,6 +1,5 @@
-import asyncio
 import os
-from contextlib import asynccontextmanager
+from contextlib import nullcontext
 from unittest.mock import AsyncMock, Mock, call
 
 import pytest
@@ -35,11 +34,8 @@ def test_monitor_retries_mail_failure(tmp_path, monkeypatch):
     assert state.read_text() == "down"
 
 
-def test_grouped_class_warnings_and_recovery(tmp_path, monkeypatch):
-    @asynccontextmanager
-    async def connection():
-        yield object()
-
+@pytest.mark.anyio
+async def test_grouped_class_warnings_and_recovery(tmp_path, monkeypatch):
     report, state = tmp_path / "report", tmp_path / "classes"
     monkeypatch.setenv("POLL_REPORT_PATH", str(report))
     health = scheduler.PollHealth(15)
@@ -55,23 +51,23 @@ def test_grouped_class_warnings_and_recovery(tmp_path, monkeypatch):
             raise ScrapeError("Institution mismatch")
         return True
 
-    monkeypatch.setattr(scheduler.db, "get_conn", connection)
+    monkeypatch.setattr(scheduler.db, "get_conn", nullcontext)
     monkeypatch.setattr(scheduler.db, "fetch_pollable_courses", AsyncMock(return_value=courses))
     monkeypatch.setattr(scheduler, "_process_course", process)
     send = Mock()
     monkeypatch.setattr(monitor, "send_message", send)
 
-    def poll():
-        asyncio.run(scheduler.poll_once(None, "", health))
+    async def poll():
+        await scheduler.poll_once(None, "", health)
         for _ in range(3):
             monitor.check_classes(report, state)
 
     for _ in range(3):
-        poll()
+        await poll()
     send.assert_not_called()
     assert health.status() == "degraded"
-    poll()
-    poll()
+    await poll()
+    await poll()
     send.assert_called_once()
     subject, body = send.call_args.args
     assert "2 classes" in subject
@@ -79,13 +75,13 @@ def test_grouped_class_warnings_and_recovery(tmp_path, monkeypatch):
     assert "Affected subscriptions: 3" in body and "Successful checks: 3/5" in body
     courses.pop(1)
     failing.clear()
-    poll()
+    await poll()
     assert send.call_count == 2
     subject, body = send.call_args.args
     assert "recovered" in subject and "#10001" in body and "#10002" not in body
     failing.add(1)
     for _ in range(4):
-        poll()
+        await poll()
     assert send.call_count == 3
 
 
