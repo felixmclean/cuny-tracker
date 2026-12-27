@@ -4,6 +4,7 @@
   --label: 116px;
   --heading: "DejaVu Sans", Verdana, sans-serif;
   --ink: #332957;
+  --purple: #534677;
   --muted: #5e5971;
   --panel: #f1f1f4;
   --focus: #634b92;
@@ -52,11 +53,11 @@ body {
 .intro p {
   margin: 0;
   text-align: center;
-  padding: 9px var(--inset);
-  font: 700 17px/1.4 var(--heading);
+  padding: 0 var(--inset);
+  font: 700 16px/30px var(--heading);
   color: white;
-  background: linear-gradient(#5f5188, #473b66);
-  border-block: 1px solid #42385e;
+  background: var(--purple);
+  border-block: 1px solid var(--purple);
 }
 
 .card {
@@ -165,17 +166,16 @@ input:focus, .dropdown-input:focus {
 .btn {
   padding: 9px 6px;
   border: 1px solid #aaa6bc;
-  border-radius: 3px;
-  box-shadow: inset 0 1px #ffffff6b, 0 1px 1px #0002;
+  border-radius: 0;
   font-weight: bold;
   line-height: 1.25;
   color: #40355c;
-  background: linear-gradient(white, #e2dfec);
+  background: #f0eef6;
 }
 .btn-primary {
   border-color: #433765;
   color: white;
-  background: linear-gradient(#6d5d9b, #4e4271);
+  background: var(--purple);
 }
 .btn:hover { filter: brightness(.94); }
 .btn:active { transform: translateY(1px); }
@@ -248,7 +248,7 @@ input:focus, .dropdown-input:focus {
   :root { --gutter: 14px; --label: 96px; }
   .intro h1 { gap: 8px; padding-block: 8px; font-size: clamp(28px, 8.15vw, 38px); letter-spacing: -1.9px; }
   .rabbit { width: 80px; height: 65px; }
-  .intro p { padding-block: 7px; font-size: 15px; }
+  .intro p { font-size: 14px; line-height: 27px; }
   .card { margin-top: 16px; }
   .grid, .result { padding: 16px; }
   .grid { gap: 16px; }
@@ -278,7 +278,7 @@ input:focus, .dropdown-input:focus {
 }
 @media (max-width: 359px) {
   :root { --gutter: 10px; }
-  .intro p { font-size: 14px; }
+  .intro p { font-size: 13px; line-height: 26px; }
   .grid { padding: 14px; }
   .actions { grid-template-rows: 40px 93px; }
 }
