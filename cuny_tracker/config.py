@@ -47,10 +47,6 @@ class Settings:
     smtp_starttls: bool
 
     @property
-    def email_configured(self) -> bool:
-        return bool(self.smtp_host and self.smtp_from_email)
-
-    @property
     def db_configured(self) -> bool:
         return bool(self.database_url)
 

@@ -31,15 +31,14 @@ async def send_email(
     to_email: str, subject: str, text_body: str, html_body: str | None, unsubscribe_url: str
 ) -> bool:
     settings = get_settings()
-    if not settings.email_configured:
+    if not settings.smtp_host or not settings.smtp_from_email:
         log.warning("Email not configured (SMTP_HOST / SMTP_FROM_EMAIL); skipping send to %s.", to_email)
         return False
 
     msg = EmailMessage()
-    msg["From"] = formataddr((settings.smtp_from_name, settings.smtp_from_email))  # type: ignore[arg-type]
+    msg["From"] = formataddr((settings.smtp_from_name, settings.smtp_from_email))
     msg["To"] = to_email
     msg["Subject"] = subject
-    # RFC 8058 one-click unsubscribe
     msg["List-Unsubscribe"] = f"<{unsubscribe_url}>"
     msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     msg.set_content(text_body)

@@ -4,7 +4,7 @@ from base64 import b64encode
 from dataclasses import dataclass
 from datetime import datetime
 
-from .constants import COLLEGE_BASE64, DEFAULT_INSTITUTION, SESSION_BASE64
+from .constants import DEFAULT_INSTITUTION, INSTITUTION_NAMES, SESSION_CODES, TERM_OFFSETS
 
 STATUS_OPEN = "Open"
 
@@ -25,8 +25,7 @@ def get_current_term_and_year() -> tuple[int, str]:
 
 
 def get_global_search_term_value(year: int, term: str) -> int:
-    term_offsets = {"Spring Term": 2, "Summer Term": 6, "Fall Term": 9}
-    return (year - 1900) * 10 + term_offsets[term]
+    return (year - 1900) * 10 + TERM_OFFSETS[term]
 
 
 def opened_up(previous: str | None, current: str | None) -> bool:
@@ -54,6 +53,7 @@ def waitlist_state(status: str | None, capacity: str | None, used: str | None) -
 class ParamError(ValueError):
     pass
 
+
 class CourseParams:
     def __init__(
         self,
@@ -71,11 +71,11 @@ class CourseParams:
         self.session = (session or "Regular Academic Session").strip()
         self.institution = (institution or DEFAULT_INSTITUTION).strip()
 
-        if self.term not in {"Spring Term", "Summer Term", "Fall Term"}:
+        if self.term not in TERM_OFFSETS:
             raise ParamError(f"Unknown term: {self.term!r}")
-        if self.institution not in COLLEGE_BASE64:
+        if self.institution not in INSTITUTION_NAMES:
             raise ParamError(f"Unknown institution: {self.institution!r}")
-        if self.session not in SESSION_BASE64:
+        if self.session not in SESSION_CODES:
             raise ParamError(f"Unknown session: {self.session!r}")
         if not self.class_number.isdigit():
             raise ParamError("Class number must be numeric")
@@ -85,9 +85,9 @@ class CourseParams:
     def encoded_params(self) -> dict[str, str]:
         return {
             "class_number_searched": encode_b64(self.class_number),
-            "session_searched": SESSION_BASE64[self.session],
+            "session_searched": encode_b64(SESSION_CODES[self.session]),
             "term_searched": encode_b64(self.term_code),
-            "inst_searched": COLLEGE_BASE64[self.institution],
+            "inst_searched": encode_b64(self.institution),
         }
 
 
@@ -124,3 +124,20 @@ class CourseAvailabilities:
     @property
     def waitlist(self) -> str | None:
         return waitlist_state(self.status, self.waitlist_capacity, self.currently_waitlisted)
+
+
+def course_summary(params: CourseParams, details: CourseDetails, avail: CourseAvailabilities) -> dict:
+    return {
+        "class_number": params.class_number,
+        "institution": params.institution,
+        "term": params.term,
+        "year": params.year,
+        "session": params.session,
+        "course_name": details.course_name,
+        "course_title": details.course_title,
+        "course_number": details.course_number,
+        "instructor": details.instructor,
+        "days_and_times": details.days_and_times,
+        "room": details.room,
+        "status": avail.status,
+    }

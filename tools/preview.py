@@ -22,7 +22,7 @@ from jinja2 import Environment, FileSystemLoader
 
 from cuny_tracker import emailer, main
 from cuny_tracker.constants import INSTITUTIONS, SESSIONS, TERMS
-from cuny_tracker.models import CourseParams
+from cuny_tracker.models import CourseParams, course_summary
 from cuny_tracker.processor import process
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -84,7 +84,7 @@ async def samples():
     availability.status = "Closed"
     params = CourseParams(details.course_number, main.DEFAULT_TERM, main.DEFAULT_YEAR,
                           "Regular Academic Session", "Baruch College")
-    result = main._status_dict(params, details, availability)
+    result = course_summary(params, details, availability)
     payload = main.SubscribeRequest(**result, email="student@example.org")
     scraper = SimpleNamespace(lookup=AsyncMock(return_value=(details, availability)))
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(scraper=scraper)))
@@ -115,7 +115,7 @@ async def samples():
             await send(course, payload.email, "#unsubscribe")
             _, subject, text, html, _ = capture.await_args.args
             messages[key] = {"subject": subject, "text": text, "html": html}
-    return dict(result=result, responses=responses, messages=messages, invalid=main._UNREACHABLE)
+    return dict(result=result, responses=responses, messages=messages, invalid=main.INVALID_CLASS)
 
 
 def render() -> str:

@@ -9,98 +9,40 @@ HEADERS: dict[str, str] = {
 
 GLOBAL_SEARCH_URL = "https://globalsearch.cuny.edu/CFGlobalSearchTool/CFSearchToolController"
 
-# bootstrap session (any valid institution works)
 DEFAULT_INSTITUTION = "Queens College"
+DEFAULT_INSTITUTION_CODE = "QNS01"
 
-COLLEGE_CODES: dict[str, str] = {
-    "Baruch College": "BAR01",
-    "Borough of Manhattan CC": "BMC01",
-    "Bronx CC": "BCC01",
-    "Brooklyn College": "BKL01",
-    "City College": "CTY01",
-    "College of Staten Island": "CSI01",
-    "Graduate Center": "GRD01",
-    "Guttman CC": "NCC01",
-    "Hostos CC": "HOS01",
-    "Hunter College": "HTR01",
-    "John Jay College": "JJC01",
-    "Kingsborough CC": "KCC01",
-    "LaGuardia CC": "LAG01",
-    "Lehman College": "LEH01",
-    "Macaulay Honors College": "MHC01",
-    "Medgar Evers College": "MEC01",
-    "NYC College of Technology": "NYT01",
-    "Queens College": "QNS01",
-    "Queensborough CC": "QCC01",
-    "School of Journalism": "SOJ01",
-    "School of Labor&Urban Studies": "SLU01",
-    "School of Law": "LAW01",
-    "School of Medicine": "MED01",
-    "School of Professional Studies": "SPS01",
-    "School of Public Health": "SPH01",
-    "York College": "YRK01",
+TERM_OFFSETS = {"Spring Term": 2, "Summer Term": 6, "Fall Term": 9}
+TERMS = list(TERM_OFFSETS)
+
+SESSION_CODES = {
+    "Regular Academic Session": "1",
+    "Second Session": "2",
+    "10 Week": "10W",
+    "Eleven Week": "11W",
+    "Twelve Week": "12W",
+    "Nine Week - First": "9W1",
+    "Nine Week - Second": "9W2",
+    "Eight Week - First": "8W1",
+    "Eight Week - Second": "8W2",
+    "Seven Week - First": "7W1",
+    "Seven Week - Second": "7W2",
+    "Six Week - First": "6W1",
+    "Six Week - Second": "6W2",
+    "Five Week - First": "5W1",
+    "Five Week - Second": "5W2",
+    "Five Week - Third": "5W3",
+    "Four Week - First": "4W1",
+    "Four Week - Second": "4W2",
+    "Four Week - Third": "4W3",
+    "Three Week - First": "3W1",
+    "Three Week - Second": "3W2",
+    "Three Week - Third": "3W3",
+    "Less Than 3 Week": "LT3",
+    "Winter": "WIN",
 }
-
-COLLEGE_BASE64: dict[str, str] = {
-    "Baruch College": "QmFydWNoIENvbGxlZ2U=",
-    "Borough of Manhattan CC": "Qm9yb3VnaCBvZiBNYW5oYXR0YW4gQ0M=",
-    "Bronx CC": "QnJvbnggQ0M=",
-    "Brooklyn College": "QnJvb2tseW4gQ29sbGVnZQ==",
-    "City College": "Q2l0eSBDb2xsZWdl",
-    "College of Staten Island": "Q29sbGVnZSBvZiBTdGF0ZW4gSXNsYW5k",
-    "Graduate Center": "R3JhZHVhdGUgQ2VudGVy",
-    "Guttman CC": "R3V0dG1hbiBDQw==",
-    "Hostos CC": "SG9zdG9zIEND",
-    "Hunter College": "SHVudGVyIENvbGxlZ2U=",
-    "John Jay College": "Sm9obiBKYXkgQ29sbGVnZQ==",
-    "Kingsborough CC": "S2luZ3Nib3JvdWdoIEND",
-    "LaGuardia CC": "TGFHdWFyZGlhIEND",
-    "Lehman College": "TGVobWFuIENvbGxlZ2U=",
-    "Macaulay Honors College": "TWFjYXVsYXkgSG9ub3JzIENvbGxlZ2U=",
-    "Medgar Evers College": "TWVkZ2FyIEV2ZXJzIENvbGxlZ2U=",
-    "NYC College of Technology": "TllDIENvbGxlZ2Ugb2YgVGVjaG5vbG9neQ==",
-    "Queens College": "UXVlZW5zIENvbGxlZ2U=",
-    "Queensborough CC": "UXVlZW5zYm9yb3VnaCBDQw==",
-    "School of Journalism": "U2Nob29sIG9mIEpvdXJuYWxpc20=",
-    "School of Labor&Urban Studies": "U2Nob29sIG9mIExhYm9yJlVyYmFuIFN0dWRpZXM=",
-    "School of Law": "U2Nob29sIG9mIExhdw==",
-    "School of Medicine": "U2Nob29sIG9mIE1lZGljaW5l",
-    "School of Professional Studies": "U2Nob29sIG9mIFByb2Zlc3Npb25hbCBTdHVkaWVz",
-    "School of Public Health": "U2Nob29sIG9mIFB1YmxpYyBIZWFsdGg=",
-    "York College": "WW9yayBDb2xsZWdl",
-}
-
-SESSION_BASE64: dict[str, str] = {
-    "Regular Academic Session": "MQ==",
-    "Second Session": "Mg==",
-    "10 Week": "MTBX",
-    "Eleven Week": "MTFX",
-    "Twelve Week": "MTJX",
-    "Nine Week - First": "OVcx",
-    "Nine Week - Second": "OVcy",
-    "Eight Week - First": "OFcx",
-    "Eight Week - Second": "OFcy",
-    "Seven Week - First": "N1cx",
-    "Seven Week - Second": "N1cy",
-    "Six Week - First": "Nlcx",
-    "Six Week - Second": "Nlcy",
-    "Five Week - First": "NVcx",
-    "Five Week - Second": "NVcy",
-    "Five Week - Third": "NVcz",
-    "Four Week - First": "NFcx",
-    "Four Week - Second": "NFcy",
-    "Four Week - Third": "NFcz",
-    "Three Week - First": "M1cx",
-    "Three Week - Second": "M1cy",
-    "Three Week - Third": "M1cz",
-    "Less Than 3 Week": "TFQz",
-    "Winter": "V0lO",
-}
-
-INSTITUTIONS: list[str] = sorted(COLLEGE_BASE64.keys())
-TERMS: list[str] = ["Spring Term", "Summer Term", "Fall Term"]
-SESSIONS: list[str] = ["Regular Academic Session"] + sorted(
-    s for s in SESSION_BASE64 if s != "Regular Academic Session"
+SESSIONS = ["Regular Academic Session"] + sorted(
+    s for s in SESSION_CODES if s != "Regular Academic Session"
 )
 
 INSTITUTION_NAMES: dict[str, set[str]] = {
@@ -135,3 +77,4 @@ INSTITUTION_NAMES: dict[str, set[str]] = {
     },
     "York College": {"York College"},
 }
+INSTITUTIONS = sorted(INSTITUTION_NAMES)

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from apscheduler.events import EVENT_JOB_ERROR
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -19,12 +19,7 @@ from . import db
 from .config import get_settings
 from .constants import INSTITUTIONS, SESSIONS, TERMS
 from .emailer import send_confirmation
-from .models import (
-    CourseAvailabilities,
-    CourseDetails,
-    CourseParams,
-    ParamError,
-)
+from .models import CourseParams, ParamError, course_summary
 from .scheduler import PollHealth, poll_once
 from .scraper import ScrapeError, Scraper
 
@@ -35,24 +30,19 @@ templates = Jinja2Templates(directory=str(_BASE_DIR / "templates"))
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
-_UNREACHABLE = "Invalid class number"
+INVALID_CLASS = "Invalid class number"
 
-# Hand-maintained. Bump these when the term you want pre-selected rolls over.
 DEFAULT_TERM = "Spring Term"
 DEFAULT_YEAR = 2027
-
-
-def _configure_logging(level: str) -> None:
-    logging.basicConfig(
-        level=getattr(logging, level, logging.INFO),
-        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
-    )
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
-    _configure_logging(settings.log_level)
+    logging.basicConfig(
+        level=getattr(logging, settings.log_level, logging.INFO),
+        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+    )
     log.info("Starting CUNY Tracker (poll every %d min).", settings.poll_interval_minutes)
 
     app.state.scraper = Scraper(timeout_seconds=settings.http_timeout_seconds)
@@ -82,7 +72,6 @@ async def lifespan(app: FastAPI):
         next_run_time=datetime.now(timezone.utc) + timedelta(seconds=10),
     )
     scheduler.start()
-    app.state.scheduler = scheduler
 
     try:
         yield
@@ -97,23 +86,6 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="CUNY Tracker", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(_BASE_DIR / "static")), name="static")
-
-
-def _status_dict(params: CourseParams, details: CourseDetails, avail: CourseAvailabilities) -> dict:
-    return {
-        "class_number": params.class_number,
-        "institution": params.institution,
-        "term": params.term,
-        "year": params.year,
-        "session": params.session,
-        "course_name": details.course_name,
-        "course_title": details.course_title,
-        "course_number": details.course_number,
-        "instructor": details.instructor,
-        "days_and_times": details.days_and_times,
-        "room": details.room,
-        "status": avail.status,
-    }
 
 
 class SubscribeRequest(BaseModel):
@@ -137,7 +109,7 @@ class SubscribeRequest(BaseModel):
     def _digits(cls, v: str) -> str:
         v = v.strip()
         if not v.isdigit():
-            raise ValueError("Invalid class number")
+            raise ValueError(INVALID_CLASS)
         return v
 
     @field_validator("email")
@@ -178,11 +150,11 @@ async def health(request: Request):
 @app.get("/status")
 async def status(
     request: Request,
-    class_number: str = Query(...),
-    institution: str = Query(...),
-    term: str = Query(...),
-    year: int = Query(...),
-    session: str = Query("Regular Academic Session"),
+    class_number: str,
+    institution: str,
+    term: str,
+    year: int,
+    session: str = "Regular Academic Session",
 ):
     if not institution.strip():
         return JSONResponse({"ok": False, "found": False, "error": "Select an institution"}, status_code=400)
@@ -197,10 +169,10 @@ async def status(
     except ScrapeError as exc:
         log.warning("Status lookup scrape failed: %s", exc)
         return JSONResponse(
-            {"ok": False, "found": False, "error": _UNREACHABLE}, status_code=502
+            {"ok": False, "found": False, "error": INVALID_CLASS}, status_code=502
         )
 
-    return {"ok": True, "found": True, **_status_dict(params, details, avail)}
+    return {"ok": True, "found": True, **course_summary(params, details, avail)}
 
 
 class ConfirmationFailed(Exception):
@@ -225,7 +197,7 @@ async def subscribe(request: Request, payload: SubscribeRequest):
 
     if (params.term, params.year) == ("Fall Term", 2026):
         return JSONResponse(
-            {"ok": False, "error": _UNREACHABLE},
+            {"ok": False, "error": INVALID_CLASS},
             status_code=400,
         )
 
@@ -233,7 +205,7 @@ async def subscribe(request: Request, payload: SubscribeRequest):
     try:
         details, avail = await scraper.lookup(params)
     except ScrapeError:
-        return JSONResponse({"ok": False, "error": _UNREACHABLE}, status_code=502)
+        return JSONResponse({"ok": False, "error": INVALID_CLASS}, status_code=502)
 
     token = secrets.token_urlsafe(32)
     try:
@@ -243,7 +215,7 @@ async def subscribe(request: Request, payload: SubscribeRequest):
                 conn, course_id, payload.email, token, avail
             )
             if subscription_id is not None:
-                course = _status_dict(params, details, avail)
+                course = course_summary(params, details, avail)
                 course["has_waitlist"] = avail.has_waitlist
                 unsubscribe_url = f"{settings.base_url}/unsubscribe?token={token}"
                 if not await send_confirmation(course, payload.email, unsubscribe_url):
@@ -285,7 +257,7 @@ async def _do_unsubscribe(token: str) -> dict | None:
 
 
 @app.get("/unsubscribe", response_class=HTMLResponse)
-async def unsubscribe_page(request: Request, token: str = Query("")):
+async def unsubscribe_page(request: Request, token: str = ""):
     removed = await _do_unsubscribe(token)
     return templates.TemplateResponse(
         request, "unsubscribe.html", {"removed": removed}, status_code=200 if removed else 404
@@ -293,6 +265,6 @@ async def unsubscribe_page(request: Request, token: str = Query("")):
 
 
 @app.post("/unsubscribe")
-async def unsubscribe_oneclick(token: str = Query("")):
+async def unsubscribe_oneclick(token: str = ""):
     removed = await _do_unsubscribe(token)
     return {"ok": removed is not None}

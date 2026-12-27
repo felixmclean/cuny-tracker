@@ -8,8 +8,8 @@ import httpx
 from bs4 import BeautifulSoup
 
 from .constants import (
-    COLLEGE_CODES,
     DEFAULT_INSTITUTION,
+    DEFAULT_INSTITUTION_CODE,
     GLOBAL_SEARCH_URL,
     HEADERS,
     INSTITUTION_NAMES,
@@ -50,7 +50,6 @@ class MismatchError(ScrapeError):
 
 
 class Scraper:
-
     def __init__(self, timeout_seconds: float = 20.0) -> None:
         self._timeout = httpx.Timeout(timeout_seconds)
         self._client: httpx.AsyncClient | None = None
@@ -63,7 +62,7 @@ class Scraper:
         term_code = get_global_search_term_value(year, term)
         payload = {
             "selectedInstName": f"{DEFAULT_INSTITUTION} |",
-            "inst_selection": COLLEGE_CODES[DEFAULT_INSTITUTION],
+            "inst_selection": DEFAULT_INSTITUTION_CODE,
             "selectedTermName": f"{year} {term}",
             "term_value": str(term_code),
             "next_btn": "Next",
@@ -78,13 +77,12 @@ class Scraper:
         log.info("Scraper session established.")
         return client
 
-    async def _ensure_client(self, class_number: str | None = None) -> tuple[httpx.AsyncClient, bool]:
+    async def _ensure_client(self, class_number: str) -> tuple[httpx.AsyncClient, bool]:
         async with self._lock:
-            refreshed = False
-            # Refresh if this class number was already loaded so a missed search cannot reuse its cached page.
-            if self._client is not None and class_number and class_number in self._seen_classes:
+            # CUNY may reuse the previous result when the same number is searched in another term.
+            refreshed = class_number in self._seen_classes
+            if refreshed:
                 await self._drop_client()
-                refreshed = True
             if self._client is None:
                 self._client = await self._bootstrap()
             return self._client, refreshed
@@ -113,7 +111,6 @@ class Scraper:
                 response = await client.get(GLOBAL_SEARCH_URL, params=params.encoded_params())
                 response.raise_for_status()
                 details, availability = process(BeautifulSoup(response.text, "lxml"))
-                # CUNY can return the previous class when a search misses.
                 if details.course_number != params.class_number:
                     raise ParseError("Class number mismatch")
                 async with self._lock:

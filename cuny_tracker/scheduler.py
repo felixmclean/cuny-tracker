@@ -9,7 +9,7 @@ from time import monotonic
 
 from . import db
 from .emailer import send_open_notification, send_waitlist_notification
-from .models import CourseParams, ParamError, opened_up
+from .models import CourseParams, ParamError, course_summary, opened_up
 from .scraper import ScrapeError, Scraper
 
 log = logging.getLogger("cuny_tracker.scheduler")
@@ -47,22 +47,12 @@ async def _process_course(conn, scraper: Scraper, base_url: str, course: dict) -
     course_id = course["id"]
     label = f"#{course['class_number']} @ {course['institution']}"
 
-    details, availability = await scraper.lookup(_params_from_row(course))
+    params = _params_from_row(course)
+    details, availability = await scraper.lookup(params)
     new_status = availability.status
     await db.update_course_cache(conn, course_id, details, availability)
 
-    course_view = {**course}
-    course_view.update(
-        course_name=details.course_name,
-        course_title=details.course_title,
-        instructor=details.instructor,
-        days_and_times=details.days_and_times,
-        room=details.room,
-        meeting_dates=details.meeting_dates,
-        status=new_status,
-        available_seats=availability.available_seats,
-    )
-
+    course_view = course_summary(params, details, availability)
     subscribers = await db.fetch_subscriptions_for_course(conn, course_id)
     waitlist = availability.waitlist
     has_waitlist = availability.has_waitlist
