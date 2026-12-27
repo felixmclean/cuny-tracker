@@ -28,6 +28,7 @@ body {
 }
 .intro h1 {
   display: flex;
+  justify-content: center;
   align-items: center;
   gap: 13px;
   margin: 0;
@@ -50,6 +51,7 @@ body {
 }
 .intro p {
   margin: 0;
+  text-align: center;
   padding: 9px var(--inset);
   font: 700 17px/1.4 var(--heading);
   color: white;
