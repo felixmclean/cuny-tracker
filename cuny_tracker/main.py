@@ -18,7 +18,7 @@ from pydantic import BaseModel, field_validator
 from . import db
 from .config import get_settings
 from .constants import INSTITUTIONS, SESSIONS, TERMS
-from .emailer import alert_description, send_confirmation
+from .emailer import send_confirmation
 from .models import (
     CourseAvailabilities,
     CourseDetails,
@@ -251,8 +251,7 @@ async def subscribe(request: Request, payload: SubscribeRequest):
                 await db.record_subscription(conn, subscription_id)
     except ConfirmationFailed:
         return JSONResponse(
-            {"ok": False, "error": "We couldn't send your confirmation email. "
-                                   "Tracking hasn't started. Please try again."},
+            {"ok": False, "error": "Tracking failed. Please try again."},
             status_code=503,
         )
     except Exception as exc:
@@ -262,19 +261,15 @@ async def subscribe(request: Request, payload: SubscribeRequest):
             status_code=500,
         )
 
-    full_name = f"{details.course_name} {details.course_title}".strip()
-    label = f"{full_name} - {params.class_number}"
-
     if subscription_id is None:
         return {
             "ok": True,
             "already": True,
-            "message": f"You're already tracking {label}.\n"
-                       f"{alert_description(avail.has_waitlist)}",
+            "message": f"You're already tracking {params.class_number}.",
             "status": avail.status,
         }
 
-    message = f"You're now tracking {label}.\nCheck your inbox for a confirmation email."
+    message = f"Successfully tracking {params.class_number}. Check your inbox."
     return {"ok": True, "already": False, "message": message, "status": avail.status, "emailed": True}
 
 

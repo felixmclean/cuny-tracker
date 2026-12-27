@@ -84,7 +84,7 @@ def test_lifetime_counts(monkeypatch):
                 avail.status, avail.currently_waitlisted = "Wait List", "4"
                 duplicate = await api.post("/subscribe", json=payload)
                 assert duplicate.json()["already"]
-                assert "waitlist" in duplicate.json()["message"]
+                assert payload["class_number"] in duplicate.json()["message"]
                 assert confirm.await_count == 2
                 assert await stats() == (2, 2, 2, 1)
 
