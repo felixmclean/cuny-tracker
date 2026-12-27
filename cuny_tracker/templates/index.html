@@ -1,3 +1,29 @@
+{% macro dropdown(name, label, options, selected, searchable=false, placeholder="") %}
+          <div class="field">
+            <label for="{{ name }}">{{ label }}</label>
+            <div class="dropdown">
+              <select id="{{ name }}" name="{{ name }}" required>
+                {% if placeholder %}
+                <option value="" disabled selected>{{ placeholder }}</option>
+                {% endif %}
+                {% for option in options %}
+                <option{% if option == selected %} selected{% endif %}>{{ option }}</option>
+                {% endfor %}
+              </select>
+              {% if searchable %}
+              <input type="text" id="{{ name }}-control" class="dropdown-input" hidden
+                     role="combobox" aria-autocomplete="list" autocomplete="off"
+                     aria-expanded="false" aria-controls="{{ name }}-menu" placeholder="{{ placeholder }}">
+              {% else %}
+              <button type="button" id="{{ name }}-control" class="dropdown-input" hidden
+                      aria-haspopup="listbox" aria-expanded="false" aria-controls="{{ name }}-menu"></button>
+              {% endif %}
+              <ul id="{{ name }}-menu" class="dropdown-menu" role="listbox" tabindex="-1" hidden>
+                <li class="dropdown-empty">No matches</li>
+              </ul>
+            </div>
+          </div>
+{% endmacro %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,7 +32,7 @@
   <title>cunytracker</title>
   <meta name="description" content="Seat alerts for closed CUNY classes">
   <link rel="icon" href="/static/favicon.ico?v=3">
-  <link rel="stylesheet" href="/static/style.css?v=4">
+  <link rel="stylesheet" href="/static/style.css?v=5">
 </head>
 <body>
   <main class="container">
@@ -29,42 +55,10 @@
             <small class="hint" id="class-hint">Find on CUNYfirst or globalsearch.cuny.edu</small>
           </div>
 
-          <div class="field">
-            <label for="institution">Institution</label>
-            <select id="institution" name="institution" required>
-              <option value="" selected disabled>Select an institution</option>
-              {% for inst in institutions %}
-              <option value="{{ inst }}">{{ inst }}</option>
-              {% endfor %}
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="term">Term</label>
-            <select id="term" name="term" required>
-              {% for t in terms %}
-              <option value="{{ t }}" {% if t == default_term %}selected{% endif %}>{{ t }}</option>
-              {% endfor %}
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="year">Year</label>
-            <select id="year" name="year" required>
-              {% for y in year_options %}
-              <option value="{{ y }}" {% if y == default_year %}selected{% endif %}>{{ y }}</option>
-              {% endfor %}
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="session">Session</label>
-            <select id="session" name="session" required>
-              {% for s in sessions %}
-              <option value="{{ s }}">{{ s }}</option>
-              {% endfor %}
-            </select>
-          </div>
+          {{ dropdown("institution", "Institution", institutions, "", true, "Select an institution") }}
+          {{ dropdown("term", "Term", terms, default_term) }}
+          {{ dropdown("year", "Year", year_options, default_year) }}
+          {{ dropdown("session", "Session", sessions, "Regular Academic Session", true) }}
 
           <div class="field">
             <label for="email">Email</label>
@@ -73,22 +67,28 @@
         </div>
 
         <div class="actions">
-          <button type="submit" id="check-btn" class="btn btn-secondary">Check Status</button>
+          <button type="submit" id="check-btn" class="btn">Check Status</button>
           <button type="button" id="subscribe-btn" class="btn btn-primary">Track</button>
           <div id="message" class="message" role="status" aria-live="polite" hidden></div>
         </div>
       </form>
 
-      <div id="result" class="result" aria-live="polite" hidden></div>
+      <div id="result" class="result" aria-live="polite" hidden>
+        <h3><span class="course-title"></span><span class="status"></span></h3>
+        <dl>
+          <dt>Instructor</dt><dd data-field="instructor"></dd>
+          <dt>Room</dt><dd data-field="room"></dd>
+          <dt>Meets</dt><dd data-field="days_and_times"></dd>
+        </dl>
+      </div>
     </section>
   </main>
 
   <footer class="footer">
-    <div class="footer-inner">
-      <span class="footer-note">Data from CUNY Global Search. Not affiliated with CUNY. <a href="https://github.com/felixmclean/cuny-tracker">GitHub</a></span>
-    </div>
+    Data from CUNY Global Search. Not affiliated with CUNY.
+    <a href="https://github.com/felixmclean/cuny-tracker">GitHub</a>
   </footer>
 
-  <script src="/static/app.js?v=4"></script>
+  <script src="/static/app.js?v=5"></script>
 </body>
 </html>

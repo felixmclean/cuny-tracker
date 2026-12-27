@@ -162,7 +162,8 @@
     }
     doc.getElementById(tracking ? "subscribe-btn" : "check-btn").click();
     requestAnimationFrame(() => {
-      const target = doc.querySelector("#message:not([hidden]), #result:not([hidden]), .btn[disabled][data-label]");
+      const target = doc.querySelector("#message:not([hidden]), #result:not([hidden])")
+        || doc.querySelector(tracking ? "#subscribe-btn:disabled" : "#check-btn:disabled");
       if (target && target.getBoundingClientRect().bottom > frame.clientHeight) {
         target.scrollIntoView({block: "center"});
       }

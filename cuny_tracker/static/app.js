@@ -2,428 +2,240 @@
 
 (function () {
   const form = document.getElementById("track-form");
-  const checkBtn = document.getElementById("check-btn");
-  const subBtn = document.getElementById("subscribe-btn");
-  const messageEl = document.getElementById("message");
-  const resultEl = document.getElementById("result");
+  const check = document.getElementById("check-btn");
+  const track = document.getElementById("subscribe-btn");
+  const message = document.getElementById("message");
+  const result = document.getElementById("result");
 
-  const fields = {
-    class_number: document.getElementById("class_number"),
-    institution: document.getElementById("institution"),
-    term: document.getElementById("term"),
-    year: document.getElementById("year"),
-    session: document.getElementById("session"),
-    email: document.getElementById("email"),
-  };
-
-  function values() {
-    return {
-      class_number: fields.class_number.value.trim(),
-      institution: fields.institution.value,
-      term: fields.term.value,
-      year: fields.year.value,
-      session: fields.session.value,
-      email: fields.email.value.trim(),
-    };
+  function notify(text, kind = "err") {
+    message.textContent = text.endsWith(".") ? text : text + ".";
+    message.className = "message " + kind;
+    message.hidden = false;
   }
 
-  function showMessage(text, kind) {
-    messageEl.textContent = text.endsWith(".") ? text : text + ".";
-    messageEl.className = "message " + (kind || "info");
-    messageEl.hidden = false;
-  }
-
-  function clearMessage() {
-    messageEl.hidden = true;
-    messageEl.textContent = "";
-  }
-
-  function setBusy(btn, busy, busyLabel) {
-    if (busy) {
-      btn.dataset.label = btn.textContent;
-      btn.textContent = busyLabel;
-    } else if (btn.dataset.label) {
-      btn.textContent = btn.dataset.label;
-    }
-    checkBtn.disabled = busy;
-    subBtn.disabled = busy;
-  }
-
-  function validateCore(v) {
-    if (!v.class_number) return "Enter a class number";
-    if (!/^\d+$/.test(v.class_number)) return "Invalid class number";
-    if (!v.institution) return "Select an institution";
-    return null;
-  }
-
-  function row(dl, label, value) {
-    if (value === undefined || value === null || value === "") return;
-    const dt = document.createElement("dt");
-    dt.textContent = label;
-    const dd = document.createElement("dd");
-    dd.textContent = value;
-    dl.appendChild(dt);
-    dl.appendChild(dd);
-  }
-
-  function renderResult(data) {
-    resultEl.innerHTML = "";
-
-    const heading = document.createElement("h3");
-    const title = document.createElement("span");
-    title.textContent =
-      [data.course_name, data.course_title].filter(Boolean).join(" ") || "Class";
-    const badge = document.createElement("span");
-    badge.className = "status";
+  function showResult(data) {
+    const title = [data.course_name, data.course_title].filter(Boolean).join(" ");
+    result.querySelector(".course-title").textContent = title || "Class";
+    const badge = result.querySelector(".status");
     badge.textContent = data.status || "Unknown";
     badge.dataset.status = badge.textContent;
-    heading.append(title, badge);
-    resultEl.appendChild(heading);
-
-    const dl = document.createElement("dl");
-    row(dl, "Instructor", data.instructor);
-    row(dl, "Room", data.room);
-    row(dl, "Meets", data.days_and_times);
-    resultEl.appendChild(dl);
-
-    resultEl.hidden = false;
+    for (const field of result.querySelectorAll("dd")) {
+      field.textContent = data[field.dataset.field] ?? "";
+    }
+    result.hidden = false;
   }
 
-  async function checkStatus() {
-    clearMessage();
-    const v = values();
-    const err = validateCore(v);
-    if (err) {
-      resultEl.hidden = true;
-      showMessage(err, "err");
-      return;
+  async function submit(button) {
+    const tracking = button === track;
+    const { email, ...course } = Object.fromEntries(new FormData(form));
+    course.class_number = course.class_number.trim();
+    message.hidden = true;
+    message.textContent = "";
+
+    function fail(text) {
+      if (!tracking) result.hidden = true;
+      notify(text);
     }
 
-    const qs = new URLSearchParams({
-      class_number: v.class_number,
-      institution: v.institution,
-      term: v.term,
-      year: v.year,
-      session: v.session,
-    });
+    if (!course.class_number) return fail("Enter a class number");
+    if (!/^\d+$/.test(course.class_number)) return fail("Invalid class number");
+    if (!course.institution) return fail("Select an institution");
+    if (tracking && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
+      form.elements.email.focus();
+      return fail("Enter an email address");
+    }
 
-    setBusy(checkBtn, true, "Checking…");
+    const label = button.textContent;
+    button.textContent = tracking ? "Tracking…" : "Checking…";
+    check.disabled = track.disabled = true;
     try {
-      const res = await fetch("/status?" + qs.toString(), {
-        headers: { Accept: "application/json" },
-      });
-      const data = await res.json();
-      if (data.found) {
-        clearMessage();
-        renderResult(data);
+      const response = tracking
+        ? await fetch("/subscribe", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ ...course, year: Number(course.year), email: email.trim() }),
+          })
+        : await fetch("/status?" + new URLSearchParams(course), {
+            headers: { Accept: "application/json" },
+          });
+      const data = await response.json();
+      if (tracking) {
+        if (!data.ok) return fail(data.error || "Something went wrong");
+        notify(data.message || "You're subscribed.", data.already ? "info" : "ok");
+      } else if (data.found) {
+        showResult(data);
       } else {
-        resultEl.hidden = true;
-        showMessage(data.error || "Invalid class number", "err");
+        fail(data.error || "Invalid class number");
       }
-    } catch (e) {
-      resultEl.hidden = true;
-      showMessage("Network error", "err");
+    } catch {
+      fail("Network error");
     } finally {
-      setBusy(checkBtn, false);
+      button.textContent = label;
+      check.disabled = track.disabled = false;
     }
   }
 
-  async function subscribe() {
-    clearMessage();
-    const v = values();
-    const err = validateCore(v);
-    if (err) {
-      showMessage(err, "err");
-      return;
-    }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) {
-      showMessage("Enter an email address", "err");
-      fields.email.focus();
-      return;
-    }
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    submit(check);
+  });
+  track.addEventListener("click", () => submit(track));
 
-    setBusy(subBtn, true, "Tracking…");
-    try {
-      const res = await fetch("/subscribe", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          class_number: v.class_number,
-          institution: v.institution,
-          term: v.term,
-          year: Number(v.year),
-          session: v.session,
-          email: v.email,
-        }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        showMessage(data.message || "You're subscribed.", data.already ? "info" : "ok");
-      } else {
-        showMessage(data.error || "Something went wrong", "err");
-      }
-    } catch (e) {
-      showMessage("Network error", "err");
-    } finally {
-      setBusy(subBtn, false);
-    }
-  }
+  let closeMenu;
 
-  const openMenus = [];
-
-  function closeAllMenus(except) {
-    openMenus.forEach(function (closeFn) {
-      if (closeFn !== except) closeFn();
+  function setupDropdown(wrapper) {
+    const select = wrapper.querySelector("select");
+    const control = wrapper.querySelector(".dropdown-input");
+    const menu = wrapper.querySelector("ul");
+    const empty = menu.querySelector(".dropdown-empty");
+    const searchable = control instanceof HTMLInputElement;
+    const placeholder = control.placeholder;
+    const options = Array.from(select.options).filter(option => !option.disabled);
+    const items = options.map(option => {
+      const item = document.createElement("li");
+      item.id = select.id + "-option-" + option.index;
+      item.className = "dropdown-option";
+      item.setAttribute("role", "option");
+      item.textContent = option.text;
+      item.dataset.value = option.value;
+      return item;
     });
-  }
-
-  function enhanceDropdown(select, searchable) {
-    const wrap = document.createElement("div");
-    wrap.className = "dropdown";
-
-    const placeholderOpt = Array.from(select.options).find(function (opt) {
-      return opt.disabled;
-    });
-    const defaultPlaceholder = placeholderOpt ? placeholderOpt.textContent : "";
-
-    const control = document.createElement(searchable ? "input" : "button");
-    control.id = select.id + "-control";
-    select.labels[0].htmlFor = control.id;
-    if (searchable) {
-      control.type = "text";
-      control.className = "dropdown-input";
-      control.autocomplete = "off";
-      control.setAttribute("role", "combobox");
-      control.setAttribute("aria-autocomplete", "list");
-      control.placeholder = defaultPlaceholder;
-    } else {
-      control.type = "button";
-      control.className = "dropdown-input dropdown-toggle";
-      control.setAttribute("aria-haspopup", "listbox");
-    }
-    control.setAttribute("aria-expanded", "false");
-
-    const menu = document.createElement("ul");
-    menu.className = "dropdown-menu";
-    menu.setAttribute("role", "listbox");
-    menu.tabIndex = -1;
-    menu.hidden = true;
-
-    const options = Array.from(select.options).filter(function (opt) {
-      return !opt.disabled;
-    });
-
-    let visibleItems = [];
-    let activeIndex = -1;
+    let visible = items;
+    let active = null;
 
     function sync() {
-      const sel = select.options[select.selectedIndex];
-      const hasVal = Boolean(select.value);
       if (searchable) {
-        control.value = hasVal && sel ? sel.textContent : "";
-        control.placeholder = defaultPlaceholder;
+        control.value = select.value;
+        control.placeholder = placeholder;
       } else {
-        control.textContent = sel ? sel.textContent : "";
-        control.classList.toggle("is-placeholder", !hasVal);
+        control.textContent = select.value;
+      }
+      for (const item of items) {
+        item.setAttribute("aria-selected", item.dataset.value === select.value);
       }
     }
 
-    function setActive(idx) {
-      if (idx < 0 || idx >= visibleItems.length) {
-        activeIndex = -1;
+    function highlight(item) {
+      active?.classList.remove("is-active");
+      active = item;
+      if (!item) {
+        control.removeAttribute("aria-activedescendant");
         return;
       }
-      activeIndex = idx;
-      const children = menu.querySelectorAll(".dropdown-option");
-      children.forEach(function (li, i) {
-        li.classList.toggle("is-active", i === idx);
-      });
-      const item = children[idx];
-      if (!item) return;
-      if (item.offsetTop < menu.scrollTop) {
-        menu.scrollTop = item.offsetTop;
-      } else if (item.offsetTop + item.offsetHeight > menu.scrollTop + menu.clientHeight) {
-        menu.scrollTop = item.offsetTop + item.offsetHeight - menu.clientHeight;
-      }
+      item.classList.add("is-active");
+      control.setAttribute("aria-activedescendant", item.id);
+      const bottom = item.offsetTop + item.offsetHeight;
+      if (item.offsetTop < menu.scrollTop) menu.scrollTop = item.offsetTop;
+      else if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight;
     }
 
-    function filterOptions(query) {
-      const q = query.trim().toLowerCase();
-      if (!q) return options.slice();
+    function filter(query) {
+      const search = query.trim().toLowerCase();
       const prefix = [];
-      const substr = [];
-      options.forEach(function (opt) {
-        const text = opt.textContent.toLowerCase();
-        if (text.startsWith(q)) prefix.push(opt);
-        else if (text.includes(q)) substr.push(opt);
-      });
-      return prefix.concat(substr);
-    }
-
-    function showMenu() {
-      const rect = control.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      menu.classList.toggle("open-up", spaceBelow < 240 && rect.top > spaceBelow);
-      menu.hidden = false;
-      control.setAttribute("aria-expanded", "true");
-    }
-
-    function renderMenu(query) {
-      menu.innerHTML = "";
-      visibleItems = searchable ? filterOptions(query) : options.slice();
-
-      if (!visibleItems.length) {
-        const empty = document.createElement("li");
-        empty.className = "dropdown-empty";
-        empty.textContent = "No matches";
-        menu.appendChild(empty);
-        activeIndex = -1;
-        return;
+      const rest = [];
+      for (const item of items) {
+        const text = item.textContent.toLowerCase();
+        if (text.startsWith(search)) prefix.push(item);
+        else if (text.includes(search)) rest.push(item);
       }
-
-      visibleItems.forEach(function (opt, idx) {
-        const li = document.createElement("li");
-        li.className = "dropdown-option";
-        li.setAttribute("role", "option");
-        const selected = opt.value === select.value;
-        li.classList.toggle("is-selected", selected);
-        li.setAttribute("aria-selected", selected ? "true" : "false");
-        li.textContent = opt.textContent;
-        li.addEventListener("mouseenter", function () {
-          setActive(idx);
-        });
-        li.addEventListener("mousedown", function (e) {
-          e.preventDefault();
-        });
-        li.addEventListener("click", function () {
-          choose(visibleItems[idx]);
-        });
-        menu.appendChild(li);
-      });
-
-      const current = visibleItems.findIndex(function (o) {
-        return o.value === select.value;
-      });
-      setActive(searchable && query.trim() ? 0 : (current >= 0 ? current : 0));
-    }
-
-    function open() {
-      closeAllMenus(close);
-      if (searchable) {
-        const sel = select.options[select.selectedIndex];
-        control.placeholder = select.value && sel ? sel.textContent : defaultPlaceholder;
-        control.value = "";
-      }
-      showMenu();
-      renderMenu("");
+      visible = prefix.concat(rest);
+      menu.replaceChildren(...(visible.length ? visible : [empty]));
+      const selected = visible.find(item => item.dataset.value === select.value);
+      highlight(search ? visible[0] : selected || visible[0]);
     }
 
     function close() {
       if (menu.hidden) return;
       menu.hidden = true;
       control.setAttribute("aria-expanded", "false");
+      highlight(null);
+      closeMenu = null;
       sync();
     }
 
-    function choose(opt) {
-      if (!opt) return;
-      select.value = opt.value;
+    function open() {
+      if (!menu.hidden) return;
+      closeMenu?.();
+      closeMenu = close;
+      if (searchable) {
+        control.placeholder = select.value || placeholder;
+        control.value = "";
+      }
+      const rect = control.getBoundingClientRect();
+      const below = window.innerHeight - rect.bottom;
+      menu.classList.toggle("open-up", below < 240 && rect.top > below);
+      menu.hidden = false;
+      control.setAttribute("aria-expanded", "true");
+      filter("");
+    }
+
+    function choose(item) {
+      if (!item) return;
+      select.value = item.dataset.value;
       close();
       select.dispatchEvent(new Event("change", { bubbles: true }));
     }
 
-    openMenus.push(close);
-
-    select.parentNode.insertBefore(wrap, select);
-    wrap.appendChild(select);
-    wrap.appendChild(control);
-    wrap.appendChild(menu);
-
-    select.classList.add("sr-only");
-    select.tabIndex = -1;
-    select.setAttribute("aria-hidden", "true");
-
-    sync();
+    menu.addEventListener("mousedown", event => event.preventDefault());
+    menu.addEventListener("mouseover", event => {
+      if (event.target.matches(".dropdown-option")) highlight(event.target);
+    });
+    menu.addEventListener("click", event => {
+      if (event.target.matches(".dropdown-option")) choose(event.target);
+    });
 
     if (searchable) {
-      control.addEventListener("focus", function () {
-        if (menu.hidden) open();
+      control.addEventListener("focus", open);
+      control.addEventListener("mousedown", () => {
+        if (document.activeElement === control) open();
       });
-      control.addEventListener("mousedown", function () {
-        if (menu.hidden && document.activeElement === control) open();
-      });
-      control.addEventListener("input", function () {
-        if (menu.hidden) showMenu();
-        renderMenu(control.value);
+      control.addEventListener("input", () => {
+        const query = control.value;
+        open();
+        control.value = query;
+        filter(query);
       });
     } else {
-      control.addEventListener("click", function () {
-        if (menu.hidden) open();
-        else close();
-      });
+      control.addEventListener("click", () => menu.hidden ? open() : close());
     }
 
-    control.addEventListener("keydown", function (e) {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
+    control.addEventListener("keydown", event => {
+      const { key } = event;
+      if (key === "ArrowUp" || key === "ArrowDown") {
+        event.preventDefault();
+        if (menu.hidden) return open();
+        const index = visible.indexOf(active) + (key === "ArrowDown" ? 1 : -1);
+        if (visible[index]) highlight(visible[index]);
+      } else if ((key === "Enter" && !menu.hidden) || (key === " " && !searchable)) {
+        event.preventDefault();
         if (menu.hidden) open();
-        else setActive(Math.min(visibleItems.length - 1, activeIndex + 1));
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        if (menu.hidden) open();
-        else setActive(Math.max(0, activeIndex - 1));
-      } else if (!searchable && e.key === " ") {
-        e.preventDefault();
-        if (menu.hidden) open();
-        else if (activeIndex >= 0 && visibleItems[activeIndex]) choose(visibleItems[activeIndex]);
-      } else if (e.key === "Enter" && !menu.hidden) {
-        e.preventDefault();
-        if (activeIndex >= 0 && visibleItems[activeIndex]) {
-          choose(visibleItems[activeIndex]);
-        }
-      } else if (e.key === "Escape" && !menu.hidden) {
-        e.preventDefault();
+        else choose(active);
+      } else if (key === "Escape" && !menu.hidden) {
+        event.preventDefault();
         close();
-      } else if (e.key === "Tab") {
+      } else if (key === "Tab") {
         close();
-      } else if (searchable && menu.hidden && e.key === "Backspace") {
-        e.preventDefault();
+      } else if (searchable && menu.hidden && key === "Backspace") {
+        event.preventDefault();
         open();
-      } else if (searchable && menu.hidden && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      } else if (searchable && menu.hidden && key.length === 1 &&
+                 !event.ctrlKey && !event.metaKey && !event.altKey) {
         open();
       }
     });
 
-    wrap.addEventListener("focusout", function (e) {
-      if (!e.relatedTarget || !wrap.contains(e.relatedTarget)) {
-        close();
-      }
+    wrapper.addEventListener("focusout", event => {
+      if (!wrapper.contains(event.relatedTarget)) close();
     });
-
     select.addEventListener("change", sync);
-    select.addEventListener("focus", function () {
-      control.focus();
-    });
+    select.labels[0].htmlFor = control.id;
+    select.hidden = true;
+    control.hidden = false;
+    sync();
   }
 
-  enhanceDropdown(fields.institution, true);
-  enhanceDropdown(fields.term, false);
-  enhanceDropdown(fields.year, false);
-  enhanceDropdown(fields.session, true);
-
-  document.addEventListener("mousedown", function (e) {
-    if (!e.target.closest(".dropdown")) closeAllMenus(null);
-  });
-
-  form.addEventListener("submit", function (e) {
-    e.preventDefault();
-    checkStatus();
-  });
-  subBtn.addEventListener("click", function (e) {
-    e.preventDefault();
-    subscribe();
+  form.querySelectorAll(".dropdown").forEach(setupDropdown);
+  document.addEventListener("mousedown", event => {
+    if (!event.target.closest(".dropdown")) closeMenu?.();
   });
 })();
