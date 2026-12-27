@@ -3,37 +3,27 @@
 from __future__ import annotations
 
 import re
-from typing import Any
 
-from bs4 import BeautifulSoup, NavigableString, Tag
+from bs4 import BeautifulSoup
 
 from .models import CourseAvailabilities, CourseDetails
 
-
 _SECTION_CODE = re.compile(r"^[A-Z0-9]{3,4}$")
+
 
 class ParseError(ValueError):
     pass
-
-def _safe_find(soup: BeautifulSoup, tag: str, *args: Any, **kwargs: Any) -> Tag | NavigableString:
-    result = soup.find(tag, *args, **kwargs)
-    if not result:
-        raise ParseError(f"Could not find <{tag}> with {kwargs}")
-    return result
-
-
-def _safe_find_next(el: Tag, *args: Any, **kwargs: Any) -> Tag | NavigableString:
-    result = el.find_next(*args, **kwargs)
-    if not result:
-        raise ParseError(f"Could not find next tag from {el} with {kwargs}")
-    return result
 
 
 def _data_label(soup: BeautifulSoup, label: str) -> str:
     td = soup.find("td", attrs={"data-label": label})
     if not td:
         raise ParseError(f"Could not find <td> with data-label {label!r}")
-    return td.get_text(strip=True)
+    if label != "Days And Times":
+        return td.get_text(strip=True)
+    if not td.find("br"):
+        return _expand_days(td.get_text(strip=True))
+    return ", ".join(_expand_days(line) for line in td.stripped_strings)
 
 
 def _detail_field(soup: BeautifulSoup, label: str) -> str:
@@ -54,18 +44,15 @@ def _expand_days(value: str) -> str:
     parts = value.split(None, 1)
     if not parts:
         return value
-    codes = parts[0]
-    if len(codes) < 2 or len(codes) % 2 or any(
-        codes[i:i + 2] not in _DAY_NAMES for i in range(0, len(codes), 2)
-    ):
+    codes = [parts[0][i:i + 2] for i in range(0, len(parts[0]), 2)]
+    if any(code not in _DAY_NAMES for code in codes):
         return value
-    days = "/".join(_DAY_NAMES[codes[i:i + 2]] for i in range(0, len(codes), 2))
+    days = "/".join(_DAY_NAMES[code] for code in codes)
     return f"{days} {parts[1]}" if len(parts) > 1 else days
 
 
 def process(soup: BeautifulSoup) -> tuple[CourseDetails, CourseAvailabilities]:
-    div = _safe_find(soup, "div", attrs={"class": "shadowbox"})
-    p = div.find("p")
+    p = soup.select_one("div.shadowbox p")
     if not p:
         raise ParseError("Could not find <p> in shadowbox")
 
@@ -75,8 +62,9 @@ def process(soup: BeautifulSoup) -> tuple[CourseDetails, CourseAvailabilities]:
     if len(head) == 2 and _SECTION_CODE.match(head[0]):
         course_title = head[1]
 
-    td = _safe_find(soup, "td", string=re.compile("Class Number"))
-    course_number = _safe_find_next(td).get_text(strip=True)
+    course_number = _detail_field(soup, "Class Number")
+    if not course_number:
+        raise ParseError("Missing class number")
 
     status_img = soup.find("img", title=re.compile("Open|Closed|Wait"))
     if not status_img:
@@ -85,14 +73,6 @@ def process(soup: BeautifulSoup) -> tuple[CourseDetails, CourseAvailabilities]:
     if not status_td:
         raise ParseError("Could not find parent <td> of status <img>")
     status = status_td.get_text(strip=True)
-
-    days_and_times = _expand_days(_data_label(soup, "Days And Times"))
-    room = _data_label(soup, "Room")
-    instructor = _data_label(soup, "Instructor")
-    meeting_dates = _data_label(soup, "Meeting Dates")
-    session = _detail_field(soup, "Session")
-    location = _detail_field(soup, "Location")
-    campus = _detail_field(soup, "Campus")
 
     availability_header = soup.find("b", string=re.compile("Class Availability"))
     if not availability_header:
@@ -110,13 +90,13 @@ def process(soup: BeautifulSoup) -> tuple[CourseDetails, CourseAvailabilities]:
         course_number=course_number,
         course_name=course_name,
         course_title=course_title,
-        days_and_times=days_and_times,
-        room=room,
-        instructor=instructor,
-        meeting_dates=meeting_dates,
-        session=session,
-        location=location,
-        campus=campus,
+        days_and_times=_data_label(soup, "Days And Times"),
+        room=_data_label(soup, "Room"),
+        instructor=_data_label(soup, "Instructor"),
+        meeting_dates=_data_label(soup, "Meeting Dates"),
+        session=_detail_field(soup, "Session"),
+        location=_detail_field(soup, "Location"),
+        campus=_detail_field(soup, "Campus"),
     )
     course_availabilities = CourseAvailabilities(
         status=status,
