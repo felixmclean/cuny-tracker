@@ -1,0 +1,15 @@
+<svg class="rabbit" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 234 175.6">
+  <path fill="#fff" d="M48 14Q28 23 64 49Q43 64 44 87L31 124L19 136L32 151L58 164H99L119 150L115 128L92 116L150 114L172 104L139 91L142 58L126 47L145 18L125 10L100 43L80 43L58 17Z"/>
+  <path fill="#c2aff1" d="M191 110L219 154H165Z"/>
+  <text x="2" y="14">   .--.      .--.</text>
+  <text x="2" y="29.6">  ( (  \    /  ) )</text>
+  <text x="2" y="45.2">   \ \  '--'  / /</text>
+  <text x="2" y="60.8">    /          \     ,'</text>
+  <text x="2" y="76.4">   |    ^    ^  |   - -</text>
+  <text x="2" y="92">   (  //  w  // <tspan fill="#6c49a2">)  _ '.</tspan></text>
+  <text x="2" y="107.6">   /'-..____..-'<tspan fill="#6c49a2">--(_)</tspan></text>
+  <text x="2" y="123.2">  /    ,------._<tspan fill="#6c49a2">) /~\</tspan></text>
+  <text x="2" y="138.8"> (*)  /   _\    <tspan fill="#6c49a2"> / : \</tspan></text>
+  <text x="2" y="154.4">  \  (___)  )   <tspan fill="#6c49a2">/_____\</tspan></text>
+  <text x="2" y="170">   '-------'    '==o=='</text>
+</svg>

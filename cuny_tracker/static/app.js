@@ -69,13 +69,18 @@
   function renderResult(data) {
     resultEl.innerHTML = "";
 
-    const h = document.createElement("h3");
-    h.textContent =
+    const heading = document.createElement("h3");
+    const title = document.createElement("span");
+    title.textContent =
       [data.course_name, data.course_title].filter(Boolean).join(" ") || "Class";
-    resultEl.appendChild(h);
+    const badge = document.createElement("span");
+    badge.className = "status";
+    badge.textContent = data.status || "Unknown";
+    badge.dataset.status = badge.textContent;
+    heading.append(title, badge);
+    resultEl.appendChild(heading);
 
     const dl = document.createElement("dl");
-    row(dl, "Current Status", data.status || "Unknown");
     row(dl, "Instructor", data.instructor);
     row(dl, "Room", data.room);
     row(dl, "Meets", data.days_and_times);
@@ -185,6 +190,8 @@
     const defaultPlaceholder = placeholderOpt ? placeholderOpt.textContent : "";
 
     const control = document.createElement(searchable ? "input" : "button");
+    control.id = select.id + "-control";
+    select.labels[0].htmlFor = control.id;
     if (searchable) {
       control.type = "text";
       control.className = "dropdown-input";
