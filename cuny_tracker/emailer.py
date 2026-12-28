@@ -141,5 +141,5 @@ async def send_waitlist_notification(course: dict, email: str, unsubscribe_url: 
         unsubscribe_url,
     )
     name = course.get("course_name") or "your class"
-    subject = f"Waitlist spot available for {name} - {course['class_number']}"
+    subject = f"Waitlist Opening {name} - {course['class_number']}"
     return await send_email(email, subject, text, html_body, unsubscribe_url)
