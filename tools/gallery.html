@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
-<title>CUNY Tracker Preview</title>
+<title>cunytracker Preview</title>
 <link rel="icon" href="data:image/x-icon;base64,{{ icon }}">
 <style>
   * { box-sizing: border-box }
@@ -51,7 +51,7 @@
 <aside id="sidebar">
   <div class="brand">
     <img src="data:image/x-icon;base64,{{ icon }}" alt="">
-    <strong>CUNY Tracker<small>Local preview</small></strong>
+    <strong>cunytracker<small>Local preview</small></strong>
     <button id="hide-sidebar" aria-label="Hide sidebar" aria-controls="sidebar">Hide</button>
   </div>
   <div class="controls">
@@ -97,7 +97,7 @@
     @media(max-width:540px) { header,section { padding: 20px } body { padding: 14px 8px } }
   </style>
   <article>
-    <header><h1></h1><strong>CUNY Tracker</strong><br><small>To student@example.org</small></header>
+    <header><h1></h1><strong>cunytracker</strong><br><small>To student@example.org</small></header>
     <section></section>
   </article>
 </template>
@@ -198,7 +198,12 @@
     frame.onload = () => {
       const doc = frame.contentDocument;
       if (mail) showMail(doc, mail);
-      else if (!pages[key] && key !== "404") showForm(doc, key, group);
+      else if (pages[key]) {
+        doc.querySelector('a[href="/"]').onclick = event => {
+          event.preventDefault();
+          location.hash = "home";
+        };
+      } else if (key !== "404") showForm(doc, key, group);
     };
     if (mail) frame.srcdoc = "<!doctype html>" + document.querySelector("#email").innerHTML;
     else if (key === "404") frame.srcdoc = '<pre>{"detail":"Not Found"}</pre>';

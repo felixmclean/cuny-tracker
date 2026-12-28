@@ -43,7 +43,7 @@ async def lifespan(app: FastAPI):
         level=getattr(logging, settings.log_level, logging.INFO),
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
     )
-    log.info("Starting CUNY Tracker (poll every %d min).", settings.poll_interval_minutes)
+    log.info("Starting cunytracker (poll every %d min).", settings.poll_interval_minutes)
 
     app.state.scraper = Scraper(timeout_seconds=settings.http_timeout_seconds)
 
@@ -84,7 +84,7 @@ async def lifespan(app: FastAPI):
         await app.state.scraper.close()
 
 
-app = FastAPI(title="CUNY Tracker", lifespan=lifespan)
+app = FastAPI(title="cunytracker", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(_BASE_DIR / "static")), name="static")
 
 

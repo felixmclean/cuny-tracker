@@ -1,3 +1,4 @@
+{% extends "base.html" %}
 {% macro dropdown(name, label, options, selected, searchable=false, placeholder="") %}
           <div class="field">
             <label for="{{ name }}">{{ label }}</label>
@@ -24,26 +25,8 @@
             </div>
           </div>
 {% endmacro %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>cunytracker</title>
-  <meta name="description" content="Seat alerts for closed CUNY classes">
-  <link rel="icon" href="/static/favicon.ico?v=3">
-  <link rel="stylesheet" href="/static/style.css?v=5">
-</head>
-<body>
-  <main class="container">
-    <header class="intro">
-      <h1>
-        {% include "rabbit.svg" %}
-        <span>cuny<span class="tracker">tracker</span></span>
-      </h1>
-      <p>Seat alerts for closed CUNY classes</p>
-    </header>
 
+{% block content %}
     <section class="card">
       <form id="track-form" novalidate>
         <div class="grid">
@@ -82,13 +65,8 @@
         </dl>
       </div>
     </section>
-  </main>
+{% endblock %}
 
-  <footer class="footer">
-    Data from CUNY Global Search. Not affiliated with CUNY.
-    <a href="https://github.com/felixmclean/cuny-tracker">GitHub</a>
-  </footer>
-
+{% block scripts %}
   <script src="/static/app.js?v=5"></script>
-</body>
-</html>
+{% endblock %}

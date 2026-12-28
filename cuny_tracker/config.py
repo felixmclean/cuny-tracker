@@ -53,6 +53,7 @@ class Settings:
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
+    sender = os.getenv("SMTP_FROM_NAME")
     return Settings(
         database_url=os.getenv("DATABASE_URL") or None,
         base_url=(os.getenv("BASE_URL") or "http://localhost:8000").rstrip("/"),
@@ -66,7 +67,7 @@ def get_settings() -> Settings:
         smtp_username=os.getenv("SMTP_USERNAME") or None,
         smtp_password=os.getenv("SMTP_PASSWORD") or None,
         smtp_from_email=os.getenv("SMTP_FROM_EMAIL") or os.getenv("SMTP_USERNAME") or None,
-        smtp_from_name=os.getenv("SMTP_FROM_NAME") or "CUNY Tracker",
+        smtp_from_name="cunytracker" if not sender or sender == "CUNY Tracker" else sender,
         smtp_use_ssl=_get_bool("SMTP_USE_SSL", False),
         smtp_starttls=_get_bool("SMTP_STARTTLS", True),
     )

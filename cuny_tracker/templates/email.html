@@ -1,0 +1,31 @@
+<div style="max-width:560px;margin:auto;font:16px/1.48 'Liberation Sans',Arial,sans-serif;color:#181818">
+  <h2 style="margin:0 0 12px;color:#332957;font:700 21px/1.3 'DejaVu Sans',Verdana,Arial,sans-serif;letter-spacing:-.6px">{{ heading }}</h2>
+  <p style="margin:0 0 18px">{{ intro }} <strong style="color:#332957">{{ course_label }}</strong> at {{ institution }}. {{ action }}</p>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f1f1f4;border-collapse:collapse">
+    <tr><td style="padding:13px 16px">
+      <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
+        {% for label, value in details %}
+        <tr>
+          <td valign="top" style="width:30%;overflow-wrap:normal;word-break:normal;padding:5px 10px 5px 0;font:14px/1.5 'DejaVu Sans',Verdana,Arial,sans-serif;color:#332957">{{ label }}</td>
+          <td valign="top" style="padding:5px 0;font:16px/1.35 'Liberation Sans',Arial,sans-serif;color:#181818">
+            {% if label == "Current Status" %}
+            <span style="color:white;background:{{ status_color }};font:700 14px/1.4 Arial,sans-serif;padding:4px 8px;border-radius:3px">{{ value }}</span>
+            {% elif label == "Meets" and " " in value %}
+            {% set days, time = value.split(" ", 1) %}
+            {{ days }} <span style="display:inline-block">{{ time }}</span>
+            {% else %}
+            {{ value }}
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+    </td></tr>
+  </table>
+  <p style="margin:18px 0 0;color:#5e5971;font:14px/1.5 'Liberation Sans',Arial,sans-serif">
+    No longer want to track this class? <a href="{{ unsubscribe_url }}" style="color:#4d3c83">Unsubscribe</a>
+  </p>
+  <div style="margin-top:21px">
+    <span style="font:700 18px/1.2 'DejaVu Sans',Verdana,Arial,sans-serif;color:#3d315f;letter-spacing:-1.1px">cuny<span style="color:#71619a">tracker</span></span>
+  </div>
+</div>

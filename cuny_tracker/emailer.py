@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-import html
 import logging
 import smtplib
 from email.message import EmailMessage
 from email.utils import formataddr
+
+from jinja2 import Environment, PackageLoader
 
 from .config import Settings, get_settings
 
@@ -54,60 +55,46 @@ async def send_email(
         return False
 
 
-def _course_line(course: dict) -> str:
-    name = course.get("course_name") or "your class"
-    title = course.get("course_title") or ""
-    full_name = f"{name} {title}".strip()
-    return f"{full_name} - {course['class_number']} at {course['institution']}"
+_template = Environment(loader=PackageLoader("cuny_tracker"), autoescape=True).get_template("email.html")
+_STATUS_COLORS = {"Closed": "#88221d", "Open": "#28714a", "Wait List": "#925909"}
 
 
 def _render(
     heading: str,
-    intro_text: str,
+    intro: str,
+    action: str,
     course: dict,
     unsubscribe_url: str,
     status: str | None = None,
 ) -> tuple[str, str]:
+    name = course.get("course_name") or "your class"
+    title = course.get("course_title") or ""
+    course_label = f"{name} {title}".strip() + f" - {course['class_number']}"
     details = [
+        ("Current Status", status),
         ("Instructor", course.get("instructor")),
         ("Room", course.get("room")),
         ("Meets", course.get("days_and_times")),
+        ("Term", f"{course['term']} {course['year']}"),
     ]
-    detail_text = "".join(f"{label}: {value}\n" for label, value in details if value)
-    detail_html = "".join(
-        f'<tr><td style="padding:4px 12px 4px 0;color:#777">{label}</td>'
-        f'<td style="padding:4px 0">{html.escape(value)}</td></tr>'
-        for label, value in details if value
-    )
-
-    status_text = f"Current Status: {status}\n" if status else ""
-    status_html = (
-        f'<tr><td style="padding:4px 12px 4px 0;color:#777">Current Status</td>'
-        f'<td style="padding:4px 0;font-weight:600">{html.escape(status)}</td></tr>\n    '
-        if status
-        else ""
-    )
-
+    details = [(label, value) for label, value in details if value]
+    detail_text = "".join(f"{label}: {value}\n" for label, value in details)
     text = (
         f"{heading}\n\n"
-        f"{intro_text}\n\n"
-        f"{status_text}"
-        f"{detail_text}"
-        f"Term: {course['term']} {course['year']}\n\n"
+        f"{intro} {course_label} at {course['institution']}. {action}\n\n"
+        f"{detail_text}\n"
         f"No longer want to track this class? Unsubscribe\n{unsubscribe_url}\n"
     )
-    html_body = f"""\
-<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:560px;margin:auto;color:#1a1a1a">
-  <h2 style="margin:0 0 8px">{heading}</h2>
-  <p style="margin:0 0 16px">{html.escape(intro_text)}</p>
-  <table style="border-collapse:collapse;font-size:14px;margin-bottom:20px">
-    {status_html}{detail_html}
-    <tr><td style="padding:4px 12px 4px 0;color:#777">Term</td><td style="padding:4px 0">{html.escape(course['term'])} {course['year']}</td></tr>
-  </table>
-  <p style="font-size:12px;color:#888">No longer want to track this class?
-    <a href="{html.escape(unsubscribe_url)}" style="color:#888">Unsubscribe</a>
-  </p>
-</div>"""
+    html_body = _template.render(
+        heading=heading,
+        intro=intro,
+        action=action,
+        course_label=course_label,
+        institution=course["institution"],
+        details=details,
+        status_color=_STATUS_COLORS.get(status, "#5e5971"),
+        unsubscribe_url=unsubscribe_url,
+    )
     return text, html_body
 
 
@@ -118,11 +105,11 @@ def alert_description(has_waitlist: bool) -> str:
 
 
 async def send_confirmation(course: dict, email: str, unsubscribe_url: str) -> bool:
-    line = _course_line(course)
     description = alert_description(course.get("has_waitlist", False))
     text, html_body = _render(
         "Tracking confirmed",
-        f"You're now tracking {line}. {description}",
+        "You're now tracking",
+        description,
         course,
         unsubscribe_url,
         status=course.get("status") or "Unknown",
@@ -133,22 +120,22 @@ async def send_confirmation(course: dict, email: str, unsubscribe_url: str) -> b
 
 
 async def send_open_notification(course: dict, email: str, unsubscribe_url: str) -> bool:
-    line = _course_line(course)
     text, html_body = _render(
         "Available seat",
-        f"There's an available seat in {line}. Enroll on CUNYfirst before it fills up.",
+        "There's an available seat in",
+        "Enroll on CUNYfirst before it fills up.",
         course,
         unsubscribe_url,
     )
     name = course.get("course_name") or "your class"
-    subject = f"Available seat in {name} - {course['class_number']}"
+    subject = f"Available Seat {name} - {course['class_number']}"
     return await send_email(email, subject, text, html_body, unsubscribe_url)
 
 
 async def send_waitlist_notification(course: dict, email: str, unsubscribe_url: str) -> bool:
     text, html_body = _render(
         "Waitlist spot available",
-        f"A spot is available on the waitlist for {_course_line(course)}. "
+        "A spot is available on the waitlist for",
         "Join the waitlist on CUNYfirst.",
         course,
         unsubscribe_url,

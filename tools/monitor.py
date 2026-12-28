@@ -36,7 +36,7 @@ def send_message(subject, body):
 
 
 def send_alert(url, recovered):
-    subject = "CUNY Tracker recovered" if recovered else "CUNY Tracker outage"
+    subject = "cunytracker recovered" if recovered else "cunytracker outage"
     summary = (
         "The service is responding and class polling is working again."
         if recovered else
@@ -71,13 +71,13 @@ def check_classes(path, state):
         lines = []
         if new:
             noun = "class" if len(new) == 1 else "classes"
-            subject = f"CUNY Tracker warning: {len(new)} {noun} failed four consecutive polls"
+            subject = f"cunytracker warning: {len(new)} {noun} failed four consecutive polls"
             lines.append("Seat alerts may be delayed for the following classes.\n")
             lines.extend(f"{row['label']} - {row['reason']}" for row in new.values())
             count = sum(row["subscriptions"] for row in new.values())
             lines.append(f"\nAffected subscriptions: {count}")
         else:
-            subject = "CUNY Tracker: class checks recovered"
+            subject = "cunytracker: class checks recovered"
         if recovered:
             lines.extend(["\nThese class checks are working again.\n", *recovered])
         lines.extend([

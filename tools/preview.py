@@ -48,7 +48,8 @@ GROUPS = {
                    "bad-email": "Invalid email address"},
     "Email": {"confirmed": "Tracking confirmed", "confirmed-full": "Tracking with a full waitlist",
               "available": "Available seat", "waitlist": "Waitlist spot available"},
-    "Unsubscribe": {"unsubscribe": "Success", "invalid": "Invalid or used link"},
+    "Unsubscribe": {"unsubscribe": "Success", "unnamed": "Success without course name",
+                    "invalid": "Invalid or used link"},
     "Other": {"404": "Page not found"},
 }
 
@@ -126,6 +127,7 @@ def render() -> str:
     return env.get_template("gallery.html").render(
         groups=GROUPS, sample=sample, home=home,
         pages={"unsubscribe": inline_page("unsubscribe.html", removed=sample["result"]),
+               "unnamed": inline_page("unsubscribe.html", removed={"class_number": sample["result"]["class_number"]}),
                "invalid": inline_page("unsubscribe.html", removed=None)},
         script=(APP / "static/app.js").read_text(),
         icon=base64.b64encode((APP / "static/favicon.ico").read_bytes()).decode(),

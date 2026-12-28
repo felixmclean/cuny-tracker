@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}cunytracker{% endblock %}</title>
+  <meta name="description" content="Seat alerts for closed CUNY classes">
+  <link rel="icon" href="/static/favicon.ico?v=3">
+  <link rel="stylesheet" href="/static/style.css?v=6">
+</head>
+<body>
+  <main class="container">
+    <header class="intro">
+      <h1>
+        {% include "rabbit.svg" %}
+        <span>cuny<span class="tracker">tracker</span></span>
+      </h1>
+      <p>Seat alerts for closed CUNY classes</p>
+    </header>
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    Data from CUNY Global Search. Not affiliated with CUNY.
+    <a href="https://github.com/felixmclean/cuny-tracker">GitHub</a>
+  </footer>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>
