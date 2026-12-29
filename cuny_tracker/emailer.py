@@ -56,7 +56,6 @@ async def send_email(
 
 
 _template = Environment(loader=PackageLoader("cuny_tracker"), autoescape=True).get_template("email.html")
-_STATUS_COLORS = {"Closed": "#88221d", "Open": "#28714a", "Wait List": "#925909"}
 
 
 def _render(
@@ -65,13 +64,11 @@ def _render(
     action: str,
     course: dict,
     unsubscribe_url: str,
-    status: str | None = None,
 ) -> tuple[str, str]:
     name = course.get("course_name") or "your class"
     title = course.get("course_title") or ""
     course_label = f"{name} {title}".strip() + f" - {course['class_number']}"
     details = [
-        ("Current Status", status),
         ("Instructor", course.get("instructor")),
         ("Room", course.get("room")),
         ("Meets", course.get("days_and_times")),
@@ -92,7 +89,6 @@ def _render(
         course_label=course_label,
         institution=course["institution"],
         details=details,
-        status_color=_STATUS_COLORS.get(status, "#5e5971"),
         unsubscribe_url=unsubscribe_url,
     )
     return text, html_body
@@ -112,7 +108,6 @@ async def send_confirmation(course: dict, email: str, unsubscribe_url: str) -> b
         description,
         course,
         unsubscribe_url,
-        status=course.get("status") or "Unknown",
     )
     name = course.get("course_name") or "your class"
     subject = f"Tracking {name} - {course['class_number']}"

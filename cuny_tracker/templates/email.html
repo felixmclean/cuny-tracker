@@ -8,9 +8,7 @@
         <tr>
           <td valign="top" style="width:30%;overflow-wrap:normal;word-break:normal;padding:5px 10px 5px 0;font:14px/1.5 'DejaVu Sans',Verdana,Arial,sans-serif;color:#332957">{{ label }}</td>
           <td valign="top" style="padding:5px 0;font:16px/1.35 'Liberation Sans',Arial,sans-serif;color:#181818">
-            {% if label == "Current Status" %}
-            <span style="color:white;background:{{ status_color }};font:700 14px/1.4 Arial,sans-serif;padding:4px 8px;border-radius:3px">{{ value }}</span>
-            {% elif label == "Meets" and " " in value %}
+            {% if label == "Meets" and " " in value %}
             {% set days, time = value.split(" ", 1) %}
             {{ days }} <span style="display:inline-block">{{ time }}</span>
             {% else %}
@@ -25,7 +23,4 @@
   <p style="margin:18px 0 0;color:#5e5971;font:14px/1.5 'Liberation Sans',Arial,sans-serif">
     No longer want to track this class? <a href="{{ unsubscribe_url }}" style="color:#4d3c83">Unsubscribe</a>
   </p>
-  <div style="margin-top:21px">
-    <span style="font:700 18px/1.2 'DejaVu Sans',Verdana,Arial,sans-serif;color:#3d315f;letter-spacing:-1.1px">cuny<span style="color:#71619a">tracker</span></span>
-  </div>
 </div>
