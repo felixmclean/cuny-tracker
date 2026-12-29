@@ -68,6 +68,20 @@ async def test_lifetime_counts(conn, monkeypatch):
                    term="Spring Term", year=2027, email="two@example.org")
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app),
                                  base_url=settings.base_url) as api:
+        for status, capacity, used, message in [
+            ("Open", "0", "0", "This class is already open."),
+            ("Open", "5", "5", "This class is already open."),
+            ("Wait List", "5", "4", "A waitlist spot is already available."),
+        ]:
+            avail.status, avail.waitlist_capacity, avail.currently_waitlisted = status, capacity, used
+            available = await api.post("/subscribe", json=payload)
+            assert available.json()["info"] == message
+            assert not available.json()["ok"]
+        confirm.assert_not_awaited()
+        assert await stats(conn) == (1, 1, 1, 1)
+        assert await (await conn.execute("SELECT id FROM courses")).fetchone() is None
+
+        avail.status, avail.waitlist_capacity, avail.currently_waitlisted = "Wait List", "5", "5"
         failed = await api.post("/subscribe", json=payload)
         assert failed.status_code == 503 and not failed.json()["ok"]
         assert await stats(conn) == (1, 1, 1, 1)
@@ -77,7 +91,6 @@ async def test_lifetime_counts(conn, monkeypatch):
         assert retry.json()["emailed"]
         assert confirm.await_args.args[0]["has_waitlist"]
         unsubscribe_url = confirm.await_args.args[2]
-        avail.status, avail.currently_waitlisted = "Wait List", "4"
         duplicate = await api.post("/subscribe", json=payload)
         assert duplicate.json()["already"]
         assert payload["class_number"] in duplicate.json()["message"]

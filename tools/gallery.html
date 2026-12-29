@@ -114,7 +114,8 @@
   async function showForm(doc, key, group) {
     const tracking = group === "Track" || key === "bad-email" || key === "missing-email";
     const course = sample.result;
-    let saved = key === "already";
+    const scenario = {open: "track-open", wait: "track-wait"}[key] ?? key;
+    let saved = false;
     doc.defaultView.fetch = async path => {
       const check = path.startsWith("/status?");
       if (!check && path !== "/subscribe") throw Error("Unexpected preview request");
@@ -124,13 +125,13 @@
         return {json: async () => ({error: sample.invalid})};
       }
       if (check) {
-        const status = {open: "Open", wait: "Wait List", unknown: ""}[key] ?? course.status;
+        const status = key === "unknown" ? "" : sample.responses[scenario]?.status ?? course.status;
         const result = {...course, status, found: true};
         if (key === "incomplete") Object.assign(result, {instructor: "", room: "TBA", days_and_times: ""});
         return {json: async () => result};
       }
-      const reply = sample.responses[saved && key !== "already-full" ? "already" : key] || sample.responses.track;
-      saved = reply.ok;
+      const reply = sample.responses[saved ? "already" : scenario] || sample.responses.track;
+      if (reply.emailed) saved = true;
       return {json: async () => reply};
     };
 

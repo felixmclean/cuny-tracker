@@ -60,6 +60,10 @@
           });
       const data = await response.json();
       if (tracking) {
+        if (data.info) {
+          if (!result.hidden) showResult(data);
+          return notify(data.info, "info");
+        }
         if (!data.ok) return fail(data.error || "Something went wrong");
         notify(data.message || "You're subscribed.", data.already ? "info" : "ok");
       } else if (data.found) {

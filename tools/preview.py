@@ -39,6 +39,7 @@ GROUPS = {
                      "checking": "Checking", "lookup-error": "Invalid class number",
                      "offline": "Network error"},
     "Track": {"track": "Success", "after-check": "After checking status",
+              "track-open": "Already open", "track-wait": "Waitlist spot available",
               "already": "Already tracking", "already-full": "Already tracking with a full waitlist",
               "tracking": "Tracking",
               "no-email": "Confirmation failed", "track-error": "Invalid class number",
@@ -102,7 +103,12 @@ async def samples():
             reply = await main.subscribe(request, payload)
             responses[key] = reply if isinstance(reply, dict) else json.loads(reply.body)
         settings.db_configured = True
-        availability.waitlist_capacity = availability.currently_waitlisted = "5"
+        availability.status = "Open"
+        responses["track-open"] = await main.subscribe(request, payload)
+        availability.status = "Wait List"
+        availability.waitlist_capacity, availability.currently_waitlisted = "5", "4"
+        responses["track-wait"] = await main.subscribe(request, payload)
+        availability.currently_waitlisted = "5"
         responses["already-full"] = await main.subscribe(request, payload)
 
     messages = {}

@@ -19,7 +19,7 @@ from . import db
 from .config import get_settings
 from .constants import INSTITUTIONS, SESSIONS, TERMS
 from .emailer import send_confirmation
-from .models import CourseParams, ParamError, course_summary
+from .models import STATUS_OPEN, CourseParams, ParamError, course_summary
 from .scheduler import PollHealth, poll_once
 from .scraper import ScrapeError, Scraper
 
@@ -206,6 +206,11 @@ async def subscribe(request: Request, payload: SubscribeRequest):
         details, avail = await scraper.lookup(params)
     except ScrapeError:
         return JSONResponse({"ok": False, "error": INVALID_CLASS}, status_code=502)
+
+    is_open = avail.status == STATUS_OPEN
+    if is_open or avail.waitlist == "available":
+        message = "This class is already open." if is_open else "A waitlist spot is already available."
+        return {"ok": False, "info": message, **course_summary(params, details, avail)}
 
     token = secrets.token_urlsafe(32)
     try:
