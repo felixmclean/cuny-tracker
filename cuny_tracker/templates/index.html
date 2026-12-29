@@ -52,7 +52,16 @@
         <div class="actions">
           <button type="submit" id="check-btn" class="btn">Check Status</button>
           <button type="button" id="subscribe-btn" class="btn btn-primary">Track</button>
-          <div id="message" class="message" role="status" aria-live="polite" hidden></div>
+          <div id="message" class="message" role="status" aria-live="polite" hidden>
+            <svg viewBox="0 0 54 44" aria-hidden="true">
+              <text x="18" y="14">(\_/)</text>
+              <text class="smile" x="18" y="26">(^ᴗ^)</text>
+              <text class="neutral" x="18" y="26">(•_•)</text>
+              <text x="18" y="38" xml:space="preserve">(u u)</text>
+              <path class="smile" d="M42 3v10m-5-5h10m3 5v5m-2-2h4" stroke="#77619d" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+            <span></span>
+          </div>
         </div>
       </form>
 
@@ -67,6 +76,30 @@
     </section>
 {% endblock %}
 
+{% block support %}
+  <aside class="support" aria-label="Sharing and support">
+    <h2>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3 12C-2 5 7 0 12 7c5-7 14-2 9 5z"/></svg>
+      Help other students
+    </h2>
+    <p>If you found a seat with cunytracker, tell a friend who's still looking.</p>
+    <button type="button" id="share" aria-live="polite">
+      <svg class="panel-label" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="14" rx="2"/><path d="M15 5V2H3v14h2"/></svg>
+      <svg class="strip-label" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 11 7-4m-7 6 7 4"/></svg>
+      <span class="panel-label">Copy link</span><span class="strip-label">Tell a classmate</span>
+      <span class="copied">Link copied!</span>
+    </button>
+    <div class="contact">
+      <span class="panel-label">Questions or issues?</span>
+      <span class="strip-label">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 9 7 9-7"/></svg>
+        <span>Help &amp; feedback ·</span>
+      </span>
+      <a aria-label="Help and feedback at randall@cunytracker.com" href="mailto:randall@cunytracker.com">randall@cunytracker.com</a>
+    </div>
+  </aside>
+{% endblock %}
+
 {% block scripts %}
-  <script src="/static/app.js?v=7"></script>
+  <script src="/static/app.js?v=8"></script>
 {% endblock %}

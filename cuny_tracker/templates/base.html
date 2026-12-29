@@ -6,7 +6,7 @@
   <title>{% block title %}cunytracker{% endblock %}</title>
   <meta name="description" content="Seat alerts for closed CUNY classes">
   <link rel="icon" href="/static/favicon.ico?v=3">
-  <link rel="stylesheet" href="/static/style.css?v=7">
+  <link rel="stylesheet" href="/static/style.css?v=8">
 </head>
 <body>
   <main class="container">
@@ -21,6 +21,7 @@
     {% block content %}{% endblock %}
   </main>
 
+  {% block support %}{% endblock %}
   <footer class="footer">
     Data from CUNY Global Search. Not affiliated with CUNY.
     <a href="https://github.com/felixmclean/cuny-tracker">GitHub</a>

@@ -18,6 +18,7 @@ body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  background: #faf8ff;
   color: #111;
   font: 16px/1.4 "Liberation Sans", Arial, sans-serif;
 }
@@ -184,6 +185,25 @@ input:focus, .dropdown-input:focus {
 .message.ok { color: #10542d; background: #e3f7e9; }
 .message.err { color: #a11717; background: #ffe7e4; }
 .message.info { color: #19366f; background: #e6efff; }
+#message:not([hidden]) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 4px;
+}
+#message svg {
+  width: 40px;
+  height: 33px;
+  flex: none;
+  fill: #382653;
+  font: bold 11.8px "DejaVu Sans Mono", monospace;
+  text-anchor: middle;
+  white-space: pre;
+}
+#message:not(.ok) svg { margin-right: -12px; }
+#message:not(.ok) .smile, #message.ok .neutral { display: none; }
+#message.ok { letter-spacing: -.25px; }
 
 .result { color: #181818; overflow-wrap: anywhere; }
 .result h3 {
@@ -221,6 +241,83 @@ input:focus, .dropdown-input:focus {
 .result dt { color: var(--ink); font: 14px/1.4 var(--heading); }
 .result dd { margin: 0; text-wrap: balance; }
 
+.support {
+  color: #312948;
+  background: #faf9fd;
+  font: 14px/1.45 "Liberation Sans", Arial, sans-serif;
+}
+.support svg {
+  width: 18px;
+  height: 18px;
+  vertical-align: -4px;
+  margin-right: 4px;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.support button, .support a {
+  color: #544088;
+  text-underline-offset: 2px;
+}
+.support a:hover, .support button:hover { color: #91344e; }
+#share:enabled .copied, #share:disabled > :not(.copied) { display: none; }
+@media (min-width: 1100px) {
+  .support {
+    position: absolute;
+    top: 162px;
+    left: calc(50% + 330px);
+    width: min(265px, 50% - 344px);
+    border: 1px solid #9990b0;
+    box-shadow: 3px 3px #47356721;
+  }
+  .support .strip-label { display: none; }
+  .support h2 {
+    margin: 0;
+    padding: 7px 12px;
+    font: bold 14px/1.4 var(--heading);
+    letter-spacing: -.4px;
+    color: white;
+    background: #594a80;
+  }
+  .support p, .contact { margin: 12px; }
+  .support button {
+    margin-left: 12px;
+    padding: 6px 11px;
+    border: 1px solid #a69abf;
+    color: #453668;
+    background: white;
+    font-weight: bold;
+  }
+  .support button svg { width: 15px; height: 15px; vertical-align: -2px; }
+  .contact { border-top: 1px dotted #9e91b9; padding-top: 10px; }
+  .contact a { display: block; overflow-wrap: anywhere; }
+}
+@media (width < 1100px) {
+  .support {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    padding: 10px 12px;
+    background: #ece7f6;
+    text-align: center;
+  }
+  .support h2, .support p, .support .panel-label { display: none; }
+  .support button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    text-decoration: underline;
+  }
+}
+@media (min-height: 480px) {
+  body:has(.support) { height: 100dvh; }
+  .container:has(+ .support) { flex: 1; overflow: auto; scroll-padding-bottom: 12px; }
+}
+
 .footer {
   padding: 10px 12px;
   text-align: center;
@@ -253,24 +350,30 @@ input:focus, .dropdown-input:focus {
 @media (max-width: 660px) {
   .actions {
     grid-template-columns: 1.3fr 1fr;
-    grid-template-rows: 40px 76px;
+    grid-template-rows: 40px 40px;
     padding: 16px 0 8px;
     align-items: start;
   }
-  .message { grid-column: 1/-1; margin: 0; }
+  .actions .message { grid-column: 1/-1; margin: 0; }
+}
+@media (max-width: 500px) {
+  .support { font-size: 13px; gap: 4px 12px; padding: 9px 6px; }
+  .contact .strip-label span { display: none; }
 }
 @media (max-width: 440px) {
   .footer { font-size: 12px; text-wrap: balance; }
 }
 @media (max-width: 390px) {
   .rabbit { width: 68px; height: 58px; }
+  #message.ok { font-size: 13px; letter-spacing: -.4px; }
+  #message.ok svg { width: 32px; }
 }
 @media (max-width: 359px) {
   :root { --gutter: 10px; }
   .intro p { font-size: 13px; line-height: 26px; }
   .grid { padding: 14px; }
-  .actions { grid-template-rows: 40px 93px; }
-  .message.ok { padding-inline: 2px; letter-spacing: -.4px; }
+  .support svg { display: none; }
+  .footer { padding: 6px; }
 }
 
 .outcome .message {
