@@ -193,7 +193,7 @@ input:focus, .dropdown-input:focus {
   padding-inline: 4px;
 }
 #message svg {
-  width: 40px;
+  width: 27px;
   height: 33px;
   flex: none;
   fill: #382653;
@@ -201,7 +201,6 @@ input:focus, .dropdown-input:focus {
   text-anchor: middle;
   white-space: pre;
 }
-#message:not(.ok) svg { margin-right: -12px; }
 #message:not(.ok) .smile, #message.ok .neutral { display: none; }
 #message.ok { letter-spacing: -.25px; }
 
@@ -366,7 +365,6 @@ input:focus, .dropdown-input:focus {
 @media (max-width: 390px) {
   .rabbit { width: 68px; height: 58px; }
   #message.ok { font-size: 13px; letter-spacing: -.4px; }
-  #message.ok svg { width: 32px; }
 }
 @media (max-width: 359px) {
   :root { --gutter: 10px; }
