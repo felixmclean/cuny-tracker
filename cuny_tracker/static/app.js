@@ -8,18 +8,6 @@
   const message = document.getElementById("message");
   const messageText = message.querySelector("span");
   const result = document.getElementById("result");
-  const share = document.getElementById("share");
-
-  share.addEventListener("click", async () => {
-    const link = "https://cunytracker.com/";
-    try {
-      await navigator.clipboard.writeText(link);
-      share.disabled = true;
-      setTimeout(() => { share.disabled = false; }, 1800);
-    } catch {
-      window.prompt("Copy the cunytracker link", link);
-    }
-  });
 
   function notify(text, kind = "err") {
     messageText.textContent = text.endsWith(".") ? text : text + ".";
