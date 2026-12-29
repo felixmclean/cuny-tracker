@@ -127,6 +127,10 @@ class CourseAvailabilities:
 
 
 def course_summary(params: CourseParams, details: CourseDetails, avail: CourseAvailabilities) -> dict:
+    status = avail.status
+    if status == "Wait List":
+        status = {"available": "Waitlist", "full": "Closed"}.get(avail.waitlist, "Unknown")
+
     return {
         "class_number": params.class_number,
         "institution": params.institution,
@@ -139,5 +143,5 @@ def course_summary(params: CourseParams, details: CourseDetails, avail: CourseAv
         "instructor": details.instructor,
         "days_and_times": details.days_and_times,
         "room": details.room,
-        "status": avail.status,
+        "status": status,
     }

@@ -81,7 +81,11 @@ async def test_lifetime_counts(conn, monkeypatch):
         assert await stats(conn) == (1, 1, 1, 1)
         assert await (await conn.execute("SELECT id FROM courses")).fetchone() is None
 
-        avail.status, avail.waitlist_capacity, avail.currently_waitlisted = "Wait List", "5", "5"
+        lookup = {key: value for key, value in payload.items() if key != "email"}
+        avail.status, avail.waitlist_capacity, avail.currently_waitlisted = "Wait List", "5", "4"
+        assert (await api.get("/status", params=lookup)).json()["status"] == "Waitlist"
+        avail.currently_waitlisted = "5"
+        assert (await api.get("/status", params=lookup)).json()["status"] == "Closed"
         failed = await api.post("/subscribe", json=payload)
         assert failed.status_code == 503 and not failed.json()["ok"]
         assert await stats(conn) == (1, 1, 1, 1)

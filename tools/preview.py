@@ -34,7 +34,8 @@ env = Environment(loader=FileSystemLoader([APP / "templates", ROOT / "tools"]), 
 GROUPS = {
     "Homepage": {"home": "Empty form", "institution-search": "Institution search",
                  "session-search": "Session search", "no-matches": "No matches"},
-    "Check Status": {"status": "Closed", "open": "Open", "wait": "Wait List",
+    "Check Status": {"status": "Closed", "open": "Open", "wait": "Waitlist available",
+                     "wait-full": "Waitlist full",
                      "unknown": "Unknown status", "incomplete": "Missing details",
                      "checking": "Checking", "lookup-error": "Invalid class number",
                      "offline": "Network error"},
@@ -109,6 +110,7 @@ async def samples():
         availability.waitlist_capacity, availability.currently_waitlisted = "5", "4"
         responses["track-wait"] = await main.subscribe(request, payload)
         availability.currently_waitlisted = "5"
+        responses["wait-full"] = {**responses["track"], **course_summary(params, details, availability)}
         responses["already-full"] = await main.subscribe(request, payload)
 
     messages = {}
