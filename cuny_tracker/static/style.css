@@ -245,19 +245,33 @@ input:focus, .dropdown-input:focus {
   .container { flex: 1; overflow: auto; scroll-padding-bottom: 12px; }
 }
 
-.footer {
+.footer, .footer span, .footer a {
   display: flex;
+  align-items: center;
+}
+.footer, .footer span {
   flex-wrap: wrap;
   justify-content: center;
-  gap: 3px 20px;
-  padding: 10px 12px;
-  text-align: center;
+}
+.footer {
+  --spacing: 10px;
+  min-height: 26px;
+  column-gap: var(--spacing);
   color: var(--ink);
   background: #ece7f6;
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 16px;
 }
-.footer a { color: #4d3c83; text-underline-offset: 2px; }
-.footer a:hover { color: #c00; }
+.footer span { column-gap: 4px; }
+.footer a { min-height: 24px; color: #4d3c83; text-underline-offset: 2px; }
+.footer a:hover { color: #b11515; }
+.footer > a::before {
+  content: "";
+  width: 1px;
+  height: 12px;
+  margin-right: var(--spacing);
+  background: #aaa0bf;
+}
 
 @media (max-width: 640px) {
   :root { --gutter: 14px; --label: 96px; }
@@ -285,8 +299,12 @@ input:focus, .dropdown-input:focus {
   }
   .actions .message { grid-column: 1/-1; margin: 0; }
 }
-@media (max-width: 500px) {
-  .footer { font-size: 13px; padding: 8px; }
+@media (max-width: 365px) {
+  .footer { --spacing: 6px; font-size: 12.5px; }
+}
+@media (max-width: 306px) {
+  .footer { flex-direction: column; }
+  .footer > a::before { display: none; }
 }
 @media (max-width: 390px) {
   .rabbit { width: 68px; height: 58px; }
