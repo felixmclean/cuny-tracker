@@ -71,51 +71,48 @@ class Scraper:
         try:
             response = await client.post(GLOBAL_SEARCH_URL, data=payload)
             response.raise_for_status()
-        except Exception:
+        except (Exception, asyncio.CancelledError):
             await client.aclose()
             raise
         log.info("Scraper session established.")
         return client
 
-    async def _ensure_client(self, class_number: str) -> tuple[httpx.AsyncClient, bool]:
-        async with self._lock:
-            # CUNY may reuse the previous result when the same number is searched in another term.
-            refreshed = class_number in self._seen_classes
-            if refreshed:
-                await self._drop_client()
-            if self._client is None:
-                self._client = await self._bootstrap()
-            return self._client, refreshed
-
     async def _drop_client(self) -> None:
         self._seen_classes.clear()
-        if self._client is not None:
+        client, self._client = self._client, None
+        if client is not None:
             try:
-                await self._client.aclose()
+                await client.aclose()
             except Exception:
                 pass
-            self._client = None
 
     async def close(self) -> None:
         async with self._lock:
             await self._drop_client()
 
     async def lookup(self, params: CourseParams) -> tuple[CourseDetails, CourseAvailabilities]:
-        retried = False
-        while True:
-            client = None
+        async with self._lock:
             try:
-                client, refreshed = await self._ensure_client(params.class_number)
-                if refreshed:
-                    retried = True
-                response = await client.get(GLOBAL_SEARCH_URL, params=params.encoded_params())
+                return await self._lookup(params)
+            except asyncio.CancelledError:
+                await self._drop_client()
+                raise
+
+    async def _lookup(self, params: CourseParams) -> tuple[CourseDetails, CourseAvailabilities]:
+        # CUNY may reuse the previous result for the same number in another term.
+        refreshed = params.class_number in self._seen_classes
+        if refreshed:
+            await self._drop_client()
+        while True:
+            try:
+                if self._client is None:
+                    self._client = await self._bootstrap()
+                response = await self._client.get(GLOBAL_SEARCH_URL, params=params.encoded_params())
                 response.raise_for_status()
                 details, availability = process(BeautifulSoup(response.text, "lxml"))
                 if details.course_number != params.class_number:
                     raise ParseError("Class number mismatch")
-                async with self._lock:
-                    if client is self._client:
-                        self._seen_classes.add(details.course_number)
+                self._seen_classes.add(details.course_number)
                 if details.session and details.session != params.session:
                     raise MismatchError("Session mismatch")
                 if not _matches_institution(params.institution, details):
@@ -124,11 +121,9 @@ class Scraper:
             except MismatchError:
                 raise
             except (httpx.HTTPError, ParseError, RuntimeError) as exc:
-                async with self._lock:
-                    if retried or monotonic() < self._retry_after:
-                        raise ScrapeError("Could not verify class details") from exc
-                    retried = True
-                    if client is self._client:
-                        self._retry_after = monotonic() + 60
-                        await self._drop_client()
-                        log.warning("Retrying lookup with a fresh session (%s).", type(exc).__name__)
+                if refreshed or monotonic() < self._retry_after:
+                    raise ScrapeError("Could not verify class details") from exc
+                refreshed = True
+                self._retry_after = monotonic() + 60
+                await self._drop_client()
+                log.warning("Retrying lookup with a fresh session (%s).", type(exc).__name__)

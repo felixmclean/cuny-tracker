@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -20,6 +21,61 @@ def session(html, status=200):
     return httpx.AsyncClient(transport=httpx.MockTransport(
         lambda request: httpx.Response(status, text=html)
     ))
+
+
+@pytest.mark.parametrize("action", ["repeat", "close"])
+async def test_session_stays_open_until_lookup_finishes(action):
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow_response(request):
+        started.set()
+        await release.wait()
+        return httpx.Response(200, text=DETAIL.replace("39314", "12345"))
+
+    scraper = Scraper()
+    transport = httpx.MockTransport(slow_response)
+    async with httpx.AsyncClient(transport=transport) as first, session(DETAIL) as second:
+        scraper._client = first
+        scraper._seen_classes.add("39314")
+        scraper._bootstrap = AsyncMock(return_value=second)
+        params = CourseParams(**dict(COURSE, class_number="12345"))
+        slow = asyncio.create_task(scraper.lookup(params))
+        await asyncio.wait_for(started.wait(), timeout=2)
+        next_task = asyncio.create_task(
+            scraper.lookup(CourseParams(**COURSE)) if action == "repeat" else scraper.close()
+        )
+        await asyncio.sleep(0)
+        interrupted = first.is_closed or next_task.done()
+        release.set()
+        (details, _), result = await asyncio.wait_for(asyncio.gather(slow, next_task), timeout=2)
+        assert not interrupted
+        assert details.course_number == "12345"
+        assert first.is_closed
+        if action == "repeat":
+            assert result[0].course_number == "39314"
+
+
+async def test_cancelled_request_releases_lock_and_discards_session():
+    started = asyncio.Event()
+
+    async def stalled(request):
+        started.set()
+        await asyncio.Event().wait()
+
+    scraper = Scraper()
+    first = httpx.AsyncClient(transport=httpx.MockTransport(stalled))
+    scraper._client = first
+    params = CourseParams(**COURSE)
+    task = asyncio.create_task(scraper.lookup(params))
+    await asyncio.wait_for(started.wait(), timeout=2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert first.is_closed
+    async with session(DETAIL) as second:
+        scraper._bootstrap = AsyncMock(return_value=second)
+        details, _ = await asyncio.wait_for(scraper.lookup(params), timeout=2)
+        assert details.course_number == "39314"
 
 
 @pytest.mark.parametrize("html, status", [
