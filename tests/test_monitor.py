@@ -1,5 +1,6 @@
 import os
 from contextlib import nullcontext
+from io import BytesIO
 from unittest.mock import AsyncMock, Mock, call
 
 import pytest
@@ -19,6 +20,19 @@ def test_outage_and_recovery_are_sent_once(tmp_path, monkeypatch):
     for _ in states:
         monitor.check(url, state)
     assert send.call_args_list == [call(url, recovered=False), call(url, recovered=True)]
+
+
+def test_starting_does_not_trigger_outage_or_recovery(tmp_path, monkeypatch):
+    state = tmp_path / "status"
+    send = Mock()
+    monkeypatch.setattr(monitor, "send_alert", send)
+    monkeypatch.setattr(monitor, "urlopen", lambda *a, **kw: BytesIO(b'{"status":"starting"}'))
+    for previous in ("ok", "down"):
+        state.write_text(previous)
+        monitor.check("test", state)
+        monitor.check("test", state)
+        assert state.read_text() == previous
+    send.assert_not_called()
 
 
 def test_monitor_retries_mail_failure(tmp_path, monkeypatch):

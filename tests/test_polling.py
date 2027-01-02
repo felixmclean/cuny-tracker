@@ -1,8 +1,10 @@
 import asyncio
 import json
 from contextlib import nullcontext
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
@@ -157,6 +159,46 @@ async def test_bad_response_retries_with_fresh_session(html, status):
         assert scraper._bootstrap.await_count == 2
 
 
+async def test_startup_grace_expires_until_first_poll_completes(monkeypatch):
+    health = scheduler.PollHealth(15)
+    monkeypatch.setattr(main.app.state, "health", health, raising=False)
+    elapsed = 0
+    monkeypatch.setattr(scheduler, "monotonic", lambda: health.started_at + elapsed)
+    transport = httpx.ASGITransport(app=main.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as api:
+        for elapsed in (0, 599.99):
+            response = await api.get("/health")
+            assert response.status_code == 200
+            assert response.json() == {"status": "starting"}
+        elapsed = 600
+        response = await api.get("/health")
+        assert response.status_code == 503
+        assert response.json() == {"status": "startup_timeout"}
+        health.record("ok")
+        response = await api.get("/health")
+        assert response.status_code == 200
+        assert response.json() == {"status": "ok"}
+
+
+@pytest.mark.parametrize("database_url, error, status, expected", [
+    ("test", None, 200, "starting"),
+    (None, None, 503, "unconfigured"),
+    ("test", RuntimeError("unavailable"), 503, "failed"),
+])
+async def test_database_health_at_startup(monkeypatch, database_url, error, status, expected):
+    settings = replace(main.get_settings(), database_url=database_url)
+    monkeypatch.setattr(main, "get_settings", lambda: settings)
+    monkeypatch.setattr(db, "init_db", AsyncMock(side_effect=error))
+    monkeypatch.delenv("POLL_REPORT_PATH", raising=False)
+    app = main.app
+    monkeypatch.setattr(app, "state", SimpleNamespace())
+    transport = httpx.ASGITransport(app=app)
+    async with main.lifespan(app), httpx.AsyncClient(transport=transport, base_url="http://test") as api:
+        response = await api.get("/health")
+        assert response.status_code == status
+        assert response.json() == {"status": expected}
+
+
 async def test_failed_poll_does_not_refresh_cache_or_report_healthy(monkeypatch):
     monkeypatch.delenv("POLL_REPORT_PATH", raising=False)
     health = scheduler.PollHealth(15)
@@ -169,7 +211,7 @@ async def test_failed_poll_does_not_refresh_cache_or_report_healthy(monkeypatch)
     monkeypatch.setattr(db, "fetch_subscriptions_for_course", AsyncMock(return_value=[]))
     transport = httpx.ASGITransport(app=main.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as api:
-        assert (await api.get("/health")).status_code == 503
+        assert (await api.get("/health")).status_code == 200
         async with session("session expired") as old, session("site down") as bad:
             scraper._bootstrap = AsyncMock(side_effect=[old, bad])
             await scheduler.poll_once(scraper, "http://test", health)

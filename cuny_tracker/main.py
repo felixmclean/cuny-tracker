@@ -48,16 +48,18 @@ async def lifespan(app: FastAPI):
     log.info("Starting cunytracker (poll every %d min).", settings.poll_interval_minutes)
 
     app.state.scraper = Scraper(timeout_seconds=settings.http_timeout_seconds)
+    app.state.health = PollHealth(settings.poll_interval_minutes)
 
     if settings.db_configured:
         try:
             await db.init_db()
         except Exception as exc:
+            app.state.health.record("failed")
             log.error("Could not initialize database (continuing): %s", exc)
     else:
+        app.state.health.record("unconfigured")
         log.warning("DATABASE_URL not set — subscriptions are disabled until it is.")
 
-    app.state.health = PollHealth(settings.poll_interval_minutes)
     scheduler = AsyncIOScheduler(timezone="UTC")
     scheduler.add_listener(
         lambda e: log.error("Scheduled job error: %s", e.exception), EVENT_JOB_ERROR
@@ -144,7 +146,7 @@ async def health(request: Request):
     state = request.app.state.health.status()
     return JSONResponse(
         {"status": state},
-        status_code=200 if state in ("ok", "degraded") else 503,
+        status_code=200 if state in ("starting", "ok", "degraded") else 503,
         headers={"Cache-Control": "no-store"},
     )
 

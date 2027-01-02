@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from time import monotonic
 
@@ -14,10 +14,13 @@ from .scraper import ScrapeError, Scraper
 
 log = logging.getLogger("cuny_tracker.scheduler")
 
+STARTUP_GRACE_SECONDS = 10 * 60
+
 
 @dataclass
 class PollHealth:
     interval_minutes: int
+    started_at: float = field(default_factory=monotonic, init=False)
     last_completed: float | None = None
     result: str = "starting"
 
@@ -27,6 +30,8 @@ class PollHealth:
 
     def status(self) -> str:
         if self.last_completed is None:
+            if monotonic() - self.started_at >= STARTUP_GRACE_SECONDS:
+                return "startup_timeout"
             return "starting"
         if monotonic() - self.last_completed > 2 * self.interval_minutes * 60:
             return "stale"

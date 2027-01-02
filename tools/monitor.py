@@ -8,10 +8,13 @@ from pathlib import Path
 from urllib.request import urlopen
 
 
-def healthy(url):
+def healthy(url) -> bool | None:
     try:
         with urlopen(url, timeout=10) as response:
-            return json.load(response).get("status") in ("ok", "degraded")
+            status = json.load(response).get("status")
+            if status == "starting":
+                return None
+            return status in ("ok", "degraded")
     except (OSError, ValueError, AttributeError):
         return False
 
@@ -93,7 +96,10 @@ def check_classes(path, state):
 
 def check(url, state):
     previous = state.read_text().strip() if state.exists() else "ok"
-    if healthy(url):
+    result = healthy(url)
+    if result is None:
+        return
+    if result:
         if previous == "down":
             send_alert(url, recovered=True)
         current = "ok"
