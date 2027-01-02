@@ -43,12 +43,14 @@ def _params_from_row(row: dict) -> CourseParams:
     )
 
 
-async def _process_course(conn, scraper: Scraper, base_url: str, course: dict) -> bool:
+async def _process_course(
+    conn, scraper: Scraper, base_url: str, course: dict, position: int = 1
+) -> bool:
     course_id = course["id"]
     label = f"#{course['class_number']} @ {course['institution']}"
 
     params = _params_from_row(course)
-    details, availability = await scraper.lookup(params)
+    details, availability = await scraper.lookup(params, poll_position=position)
     new_status = availability.status
     await db.update_course_cache(conn, course_id, details, availability)
 
@@ -115,10 +117,10 @@ async def poll_once(scraper: Scraper, base_url: str, health: PollHealth) -> None
     try:
         async with db.get_conn() as conn:
             courses = await db.fetch_pollable_courses(conn)
-            for course in courses:
+            for position, course in enumerate(courses, start=1):
                 course_id = course["id"]
                 try:
-                    if not await _process_course(conn, scraper, base_url, course):
+                    if not await _process_course(conn, scraper, base_url, course, position):
                         errors[course_id] = "Opening email failed"
                 except (ScrapeError, ParamError) as exc:
                     errors[course_id] = str(exc)

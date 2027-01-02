@@ -46,7 +46,7 @@ async def test_grouped_class_warnings_and_recovery(tmp_path, monkeypatch):
     ]
     failing = {1, 2}
 
-    async def process(conn, scraper, url, course):
+    async def process(conn, scraper, url, course, position):
         if course["id"] in failing:
             raise ScrapeError("Institution mismatch")
         return True

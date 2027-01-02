@@ -1,5 +1,7 @@
 import asyncio
+import json
 from contextlib import nullcontext
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -9,6 +11,7 @@ import pytest
 from cuny_tracker import db, main, scheduler
 from cuny_tracker.models import CourseParams, waitlist_state
 from cuny_tracker.scraper import ScrapeError, Scraper
+from cuny_tracker.timings import record_timings
 
 pytestmark = pytest.mark.anyio
 
@@ -76,6 +79,68 @@ async def test_cancelled_request_releases_lock_and_discards_session():
         scraper._bootstrap = AsyncMock(return_value=second)
         details, _ = await asyncio.wait_for(scraper.lookup(params), timeout=2)
         assert details.course_number == "39314"
+
+
+async def test_request_timings_separate_queue_bootstrap_and_retries(tmp_path, monkeypatch):
+    report = tmp_path / "poll.json"
+    monkeypatch.setenv("POLL_REPORT_PATH", str(report))
+    now = 10
+    monkeypatch.setattr("cuny_tracker.scraper.monotonic", lambda: now)
+    monkeypatch.setattr("cuny_tracker.timings.monotonic", lambda: now)
+    responses = iter([(200, 0.125), (429, 0.5), (200, 0.25), (200, 1)])
+
+    def respond(request):
+        nonlocal now
+        status, duration = next(responses)
+        now += duration
+        return httpx.Response(status, text=DETAIL)
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: client(
+        transport=httpx.MockTransport(respond), **kw
+    ))
+    scraper = Scraper()
+    with record_timings():
+        async with scraper._lock:
+            task = asyncio.create_task(scraper.lookup(CourseParams(**COURSE), poll_position=7))
+            await asyncio.sleep(0)
+            now += 2
+        await task
+        await scraper.close()
+
+    path = tmp_path / "cuny-timings.jsonl"
+    rows = list(map(json.loads, path.read_text().splitlines()))
+    assert [(r["method"], r["attempt"], r["status"], r["elapsed_ms"]) for r in rows] == [
+        ("POST", 1, 200, 125), ("GET", 1, 429, 500),
+        ("POST", 2, 200, 250), ("GET", 2, 200, 1000),
+    ]
+    assert [r["wait_ms"] for r in rows] == [2000, None, None, None]
+    assert all(r["poll_position"] == 7 for r in rows)
+    assert all(datetime.fromisoformat(r["started"]).tzinfo == timezone.utc for r in rows)
+    assert not report.exists()
+
+
+async def test_timing_log_keeps_timeouts_private_across_restarts(tmp_path, monkeypatch):
+    monkeypatch.setenv("POLL_REPORT_PATH", str(tmp_path / "poll.json"))
+
+    def timeout(request):
+        raise httpx.ReadTimeout(f"private data {request.url}")
+
+    for _ in range(2):
+        scraper = Scraper()
+        scraper._retry_after = float("inf")
+        with record_timings():
+            async with httpx.AsyncClient(transport=httpx.MockTransport(timeout)) as client:
+                scraper._client = client
+                with pytest.raises(ScrapeError):
+                    await scraper.lookup(CourseParams(**COURSE))
+
+    raw = (tmp_path / "cuny-timings.jsonl").read_text()
+    assert "private data" not in raw and "class_number" not in raw and "https://" not in raw
+    rows = list(map(json.loads, raw.splitlines()))
+    assert len(rows) == 2
+    assert all(r["status"] is None and r["error"] == "ReadTimeout" for r in rows)
+    assert all(r["poll_position"] is None for r in rows)
 
 
 @pytest.mark.parametrize("html, status", [

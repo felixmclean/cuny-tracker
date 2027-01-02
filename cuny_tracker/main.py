@@ -22,6 +22,7 @@ from .emailer import send_confirmation
 from .models import STATUS_OPEN, CourseParams, ParamError, course_summary
 from .scheduler import PollHealth, poll_once
 from .scraper import ScrapeError, Scraper
+from .timings import record_timings
 
 log = logging.getLogger("cuny_tracker")
 
@@ -43,6 +44,7 @@ async def lifespan(app: FastAPI):
         level=getattr(logging, settings.log_level, logging.INFO),
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
     )
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     log.info("Starting cunytracker (poll every %d min).", settings.poll_interval_minutes)
 
     app.state.scraper = Scraper(timeout_seconds=settings.http_timeout_seconds)
@@ -71,17 +73,17 @@ async def lifespan(app: FastAPI):
         misfire_grace_time=120,
         next_run_time=datetime.now(timezone.utc) + timedelta(seconds=10),
     )
-    scheduler.start()
-
-    try:
-        yield
-    finally:
-        log.info("Shutting down.")
+    with record_timings():
+        scheduler.start()
         try:
-            scheduler.shutdown(wait=False)
-        except Exception:
-            pass
-        await app.state.scraper.close()
+            yield
+        finally:
+            log.info("Shutting down.")
+            try:
+                scheduler.shutdown(wait=False)
+            except Exception:
+                pass
+            await app.state.scraper.close()
 
 
 app = FastAPI(title="cunytracker", lifespan=lifespan)

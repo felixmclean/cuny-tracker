@@ -22,6 +22,7 @@ from .models import (
     get_global_search_term_value,
 )
 from .processor import ParseError, process
+from .timings import LookupTiming
 
 log = logging.getLogger("cuny_tracker.scraper")
 
@@ -57,7 +58,7 @@ class Scraper:
         self._retry_after = 0.0
         self._seen_classes: set[str] = set()
 
-    async def _bootstrap(self) -> httpx.AsyncClient:
+    async def _bootstrap(self, timing: LookupTiming) -> httpx.AsyncClient:
         year, term = get_current_term_and_year()
         term_code = get_global_search_term_value(year, term)
         payload = {
@@ -69,8 +70,7 @@ class Scraper:
         }
         client = httpx.AsyncClient(headers=HEADERS, timeout=self._timeout, follow_redirects=True)
         try:
-            response = await client.post(GLOBAL_SEARCH_URL, data=payload)
-            response.raise_for_status()
+            await timing.request(client, "POST", GLOBAL_SEARCH_URL, data=payload)
         except (Exception, asyncio.CancelledError):
             await client.aclose()
             raise
@@ -90,15 +90,21 @@ class Scraper:
         async with self._lock:
             await self._drop_client()
 
-    async def lookup(self, params: CourseParams) -> tuple[CourseDetails, CourseAvailabilities]:
+    async def lookup(
+        self, params: CourseParams, *, poll_position: int | None = None
+    ) -> tuple[CourseDetails, CourseAvailabilities]:
+        queued = monotonic()
         async with self._lock:
+            timing = LookupTiming(poll_position, round((monotonic() - queued) * 1000, 2))
             try:
-                return await self._lookup(params)
+                return await self._lookup(params, timing)
             except asyncio.CancelledError:
                 await self._drop_client()
                 raise
 
-    async def _lookup(self, params: CourseParams) -> tuple[CourseDetails, CourseAvailabilities]:
+    async def _lookup(
+        self, params: CourseParams, timing: LookupTiming
+    ) -> tuple[CourseDetails, CourseAvailabilities]:
         # CUNY may reuse the previous result for the same number in another term.
         refreshed = params.class_number in self._seen_classes
         if refreshed:
@@ -106,9 +112,10 @@ class Scraper:
         while True:
             try:
                 if self._client is None:
-                    self._client = await self._bootstrap()
-                response = await self._client.get(GLOBAL_SEARCH_URL, params=params.encoded_params())
-                response.raise_for_status()
+                    self._client = await self._bootstrap(timing)
+                response = await timing.request(
+                    self._client, "GET", GLOBAL_SEARCH_URL, params=params.encoded_params()
+                )
                 details, availability = process(BeautifulSoup(response.text, "lxml"))
                 if details.course_number != params.class_number:
                     raise ParseError("Class number mismatch")
@@ -124,6 +131,7 @@ class Scraper:
                 if refreshed or monotonic() < self._retry_after:
                     raise ScrapeError("Could not verify class details") from exc
                 refreshed = True
+                timing.attempt += 1
                 self._retry_after = monotonic() + 60
                 await self._drop_client()
                 log.warning("Retrying lookup with a fresh session (%s).", type(exc).__name__)
